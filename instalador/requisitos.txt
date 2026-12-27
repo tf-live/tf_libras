@@ -1,0 +1,8 @@
+fastapi==0.169.0
+uvicorn==0.58.0
+websockets==17.4
+httptools==0.9.0
+numpy==2.5.5
+sherpa-onnx==2.0.4
+sherpa-onnx-core==2.0.4
+pyinstaller==6.22.3

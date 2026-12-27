@@ -1,0 +1,18 @@
+﻿TF Libras usa os componentes abaixo. Os textos completos estão na pasta licencas do programa.
+
+AutoLibras Tradutor, Lucas Arantes e colaboradores (MIT)
+https://github.com/lucas-arantes/autolibras-tradutor
+
+Sinais de Libras: VLibras, LAViD/UFPB, convertidos pelo AutoLibras (GPL-3.0)
+https://github.com/lucas-arantes/autolibras-sinais
+
+Sinônimos: extraídos do vlibras-translate, LAViD/UFPB (LGPL-3.0)
+
+Voz: Parakeet TDT 0.6B v3, NVIDIA (CC-BY-4.0), convertido pelo projeto sherpa-onnx
+sherpa-onnx (Apache-2.0). Silero VAD (MIT).
+
+Open Media Transport: libomt e libvmx (MIT)
+https://github.com/openmediatransport
+
+Se passar o programa adiante, mantenha estes créditos e licenças.
+O programa é um apoio e não substitui intérprete de Libras.

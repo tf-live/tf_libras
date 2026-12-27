@@ -1,0 +1,30 @@
+Pessoal, a gente volta em instantes.;NÓS VOLTAR;GENTE
+Estamos com um problema no áudio do segundo microfone.;PROBLEMA ÁUDIO|SOM SEGUNDO MICROFONE;ESTAR
+O congresso foi organizado pela prefeitura.;ORGANIZAR PREFEITURA;ORGANIZADO IR
+Foram vendidos três mil e quinhentos ingressos.;VENDER 3500 INGRESSO;MIL VENDIDO IR
+O desconto é de quinze por cento à vista.;DESCONTO 15 %;CEM
+A cerimônia começa às 19h e termina às 22h15.;CERIMÔNIA COMEÇAR 19 HORA TERMINAR 22 HORA 15;19H 22H15
+Ele foi ao banco. Depois sentou e esperou o gerente chamar.;BANCO ESPERAR GERENTE CHAMAR;
+O banco fechou a agência do centro.;BANCO&DINHEIRO;BANCO&SENTAR
+Troque a bateria do microfone sem fio.;TROCAR BATERIA&PILHA MICROFONE;BATERIA&INSTRUMENTO
+O baterista quebrou a bateria no show.;BATERIA&INSTRUMENTO;BATERIA&PILHA
+A nossa transmissão caiu, mas já voltou.;TRANSMISSÃO CAIR VOLTAR;CAIR&PESSOA CAIR&OBJETO
+O telão do lado direito apagou.;TELÃO LADO DIREITO&DESTRO APAGAR;DIREITO&LEI
+Os surdos têm direito a intérprete.;SURDO TER DIREITO&LEI INTÉRPRETE;DIREITO&DESTRO
+Eu vou contar uma história para vocês.;EU CONTAR&ESTÓRIA HISTÓRIA|ESTÓRIA VOCÊS;CONTAR&NÚMERO
+Quem tiver dúvida levanta a mão.;QUEM TER DÚVIDA LEVANTAR&MÃO|LEVANTAR_MÃO;LEVANTAR
+A nota fiscal chega por email.;NOTA&FISCAL|NOTA_FISCAL CHEGAR EMAIL|E_MAIL;NOTA
+Preciso de um cabo mais comprido.;PRECISAR CABO&OBJETO MAIS;CABO&MILITAR
+O cabo do exército fez a segurança.;CABO&MILITAR EXÉRCITO;CABO&OBJETO
+A água acabou. Alguém pode trazer mais?;ÁGUA ACABAR TRAZER MAIS [INTERROGAÇÃO];
+O auditório tem capacidade para quatrocentas e cinquenta pessoas.;AUDITÓRIO TER 450 PESSOA;QUATROCENTAS
+Parabéns aos vencedores do campeonato!;PARABÉNS VENCEDOR|VENCER CAMPEONATO;
+Se você não gostou, fale com a organização.;SE VOCÊ NÃO_GOSTAR FALAR ORGANIZAÇÃO;
+Hoje de manhã choveu muito em Diadema.;HOJE MANHÃ CHOVER DIADEMA;CHUVA
+O vice-prefeito não pôde comparecer.;NÃO_PODER;
+Acessem o site e façam a inscrição.;ACESSAR SITE FAZER INSCRIÇÃO;
+O médico explicou os riscos da doença.;MÉDICO EXPLICAR RISCO DOENÇA;
+Daqui a pouco teremos o sorteio de uma moto.;TER SORTEIO|SORTEAR MOTO;
+Os documentos serão enviados na segunda-feira.;DOCUMENTO ENVIAR SEGUNDA_FEIRA;ENVIADO SER
+Coloque o volume no máximo.;COLOCAR VOLUME&SOM|VOLUME;VOLUME&LIVRO
+Ela é a melhor cantora do país.;ELA MELHOR CANTOR|CANTORA PAÍS;SER

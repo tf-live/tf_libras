@@ -1,0 +1,40 @@
+Bom dia a todos, sejam bem-vindos ao evento.;BOM_DIA TODOS BEM_VINDO EVENTO;DIA_TODO SER
+A transmissão vai começar em cinco minutos.;TRANSMISSÃO COMEÇAR 5 MINUTO;IR
+Por favor, desliguem os celulares.;POR_FAVOR DESLIGAR&TELEFONE|DESLIGAR&APARELHO|DESLIGAR&ELETRÔNICO CELULAR;
+O intervalo será de quinze minutos.;INTERVALO 15 MINUTO;SER
+O banheiro fica no final do corredor.;BANHEIRO CORREDOR|CORREDOR&CASA;CORREDOR&CORRIDA
+Eu não entendi a pergunta.;EU NÃO_ENTENDER PERGUNTA;
+O palestrante nasceu em São Paulo.;PALESTRANTE NASCER SÃO_PAULO;PAULO
+A empresa cresceu trinta por cento este ano.;EMPRESA CRESCER 30 % ANO;100 POR CEM CRESCER&PLANTA
+Muito obrigado pela presença de vocês.;OBRIGADO|AGRADECER PRESENÇA;OBRIGAR
+Muito obrigada pela presença de todos.;OBRIGADO|AGRADECER PRESENÇA;OBRIGAR OBRIGADA
+A reunião foi cancelada por causa da chuva.;REUNIÃO CANCELAR CHUVA;IR CANCELADA
+O show será adiado.;SHOW ADIAR;SER ADIADO
+Onde fica a saída de emergência?;ONDE SAIR EMERGÊNCIA [INTERROGAÇÃO];SAÍDA
+Vamos aplaudir a nossa equipe!;APLAUDIR EQUIPE;
+Ontem eu trabalhei até tarde.;ONTEM EU TRABALHAR;
+Eu fui ao banco sacar dinheiro.;BANCO&DINHEIRO;BANCO BANCO&SENTAR
+Ela sentou no banco da praça.;BANCO&SENTAR;BANCO&DINHEIRO
+O sistema salva tudo no banco de dados.;BANCO&DADOS|BANCO_DE_DADOS;BANCO&DINHEIRO
+A manga da camisa rasgou.;MANGA&ROUPA;MANGA&FRUTA
+Eu gosto de suco de manga.;MANGA&FRUTA;MANGA&ROUPA
+Vou ligar para o cliente.;LIGAR&TELEFONAR CLIENTE;LIGAR
+Pode ligar a luz do palco?;LIGAR&LUZ PALCO;LIGAR&TELEFONAR
+O volume do som está muito alto.;VOLUME&SOM ALTO&VOLUME|ALTO&VOLUME(+);VOLUME&LIVRO
+A banda vai tocar às oito horas.;BANDA&MÚSICA TOCAR&MÚSICA 8 HORA;
+Começa às 14h30.;COMEÇAR 14 HORA 30;14H30
+O ingresso custa R$ 50.;INGRESSO CUSTAR 50 REAL;
+Tivemos cento e vinte inscritos.;120 INSCRITO|INSCRIÇÃO|INSCREVER;100 CEM CENTO
+O evento é no dia 27 de dezembro de 2026.;EVENTO DIA 27 DEZEMBRO 2026;SER
+O público chegou a duas mil pessoas.;PÚBLICO&PESSOA|PÚBLICO&GRUPO|PÚBLICO 2000 PESSOA;MIL
+Então, né, a gente vai, vai começar agora.;COMEÇAR AGORA;NÉ IR ENTÃO
+O doutor João Pereira vai falar sobre saúde.;DOUTOR|MÉDICO JOÃO PEREIRA FALAR SAÚDE;
+A Rosa é nossa coordenadora.;R O S A NOSSO COORDENADOR|COORDENADORA;ROSA
+As inscrições são gratuitas.;INSCRIÇÃO GRATUITO|GRÁTIS;SER
+Quem quer fazer uma pergunta?;QUEM QUERER PERGUNTAR|PERGUNTA [INTERROGAÇÃO];1
+Se chover, o evento será no auditório.;SE CHOVER EVENTO AUDITÓRIO;SER
+O vídeo está sem som.;VÍDEO SEM|NÃO_TER SOM;ESTAR
+Não haverá aula amanhã.;AMANHÃ AULA NÃO_TER|NÃO_HAVER;
+A plateia aplaudiu de pé.;PÚBLICO&PESSOA|PÚBLICO&GRUPO APLAUDIR;PLATEIA
+A senha do Wi-Fi está na tela.;SENHA W I F I TELA;WI_FI ESTAR
+O prêmio foi entregue pelo presidente.;PRÊMIO ENTREGAR PRESIDENTE;IR ENTREGUE

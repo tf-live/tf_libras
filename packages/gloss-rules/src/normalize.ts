@@ -1,0 +1,117 @@
+/**
+ * TF Libras: limpeza do texto antes da glosa.
+ * Hesitações, números por extenso, horas, dinheiro e porcentagem.
+ */
+const UNITS: Record<string, number> = {
+  um: 1, uma: 1, dois: 2, duas: 2, três: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8,
+  nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15,
+  dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19,
+};
+const TENS: Record<string, number> = {
+  vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80,
+  noventa: 90,
+};
+const HUNDREDS: Record<string, number> = {
+  cem: 100, cento: 100, duzentos: 200, duzentas: 200, trezentos: 300, trezentas: 300,
+  quatrocentos: 400, quatrocentas: 400, quinhentos: 500, quinhentas: 500, seiscentos: 600,
+  seiscentas: 600, setecentos: 700, setecentas: 700, oitocentos: 800, oitocentas: 800,
+  novecentos: 900, novecentas: 900,
+};
+
+/** 3 = centena, 2 = dezena, 1 = unidade (10 a 19 ocupam dezena e unidade). */
+function part(word: string | undefined): [value: number, level: number] | undefined {
+  if (!word) return undefined;
+  const w = word.toLocaleLowerCase("pt-BR");
+  if (Object.hasOwn(HUNDREDS, w)) return [HUNDREDS[w] as number, 3];
+  if (Object.hasOwn(TENS, w)) return [TENS[w] as number, 2];
+  if (Object.hasOwn(UNITS, w)) return [UNITS[w] as number, 1];
+  return undefined;
+}
+
+/** Lê um número por extenso a partir de `start`; "mil" e "milhões" multiplicam o grupo. */
+function readSpelled(words: string[], start: number): { value: number; size: number } | undefined {
+  let total = 0;
+  let group = 0;
+  let level = 4;
+  let i = start;
+  let size = 0;
+  const lower = (k: number) => words[k]?.toLocaleLowerCase("pt-BR");
+  while (i < words.length) {
+    const joined = size > 0 && lower(i) === "e";
+    const k = joined ? i + 1 : i;
+    const w = lower(k);
+    if (w === "mil" && !joined) {
+      total += (group || 1) * 1000;
+      group = 0;
+      level = 4;
+    } else if ((w === "milhão" || w === "milhões") && group > 0 && !joined) {
+      total += group * 1_000_000;
+      group = 0;
+      level = 4;
+    } else {
+      const p = part(w);
+      // Sem "e", só um grupo novo depois de mil ("mil duzentos"): "dois três" são dois números.
+      if (!p || p[1] >= level || (size > 0 && !joined && level !== 4)) break;
+      if (p[1] === 1 && p[0] >= 10 && level < 3) break;
+      group += p[0];
+      level = p[1];
+    }
+    i = k + 1;
+    size = i - start;
+  }
+  return size > 0 ? { value: total + group, size } : undefined;
+}
+
+function spelledNumbers(text: string): string {
+  const pieces = text.split(/(\s+|[.,;:!?]+)/).filter((p) => p !== "");
+  const out: string[] = [];
+  let run: string[] = [];
+  const flush = () => {
+    for (let i = 0; i < run.length; ) {
+      const hit = readSpelled(run, i);
+      // "um"/"uma" sozinhos quase sempre são artigo.
+      const article = hit?.size === 1 && /^uma?$/i.test(run[i] as string);
+      if (hit && !article) {
+        out.push(String(hit.value));
+        i += hit.size;
+      } else out.push(run[i++] as string);
+    }
+    run = [];
+  };
+  for (const piece of pieces) {
+    if (/^\s+$/.test(piece)) continue;
+    if (/^[.,;:!?]+$/.test(piece)) {
+      flush();
+      out.push(`\u0001${piece}`);
+    } else run.push(piece);
+  }
+  flush();
+  return out.join(" ").replaceAll(" \u0001", "").replaceAll("\u0001", "");
+}
+
+const FILLERS = /(^|[\s,])(?:né|ahn?|hã|hum+|éé+|tipo assim|quer dizer|sabe assim|digamos assim)(?=[\s,.!?]|$)/giu;
+
+export function normalizeSpeech(input: string): string {
+  let text = input.normalize("NFC");
+  text = text.replace(FILLERS, "$1");
+  text = text.replace(/^\s*(?:então|bom|olha|bem|aí|daí)\s*,/iu, "");
+  // Repetições de gagueira: "vai, vai", "o som, o som".
+  text = text.replace(/(^|[\s,])((?:[\p{L}]+\s+)?[\p{L}]+)(?:\s*,?\s+\2)+(?=[\s,.!?]|$)/giu, (all, a, b) =>
+    /^(muito|bem|não|sim|logo)$/i.test(b) ? all : `${a}${b}`,
+  );
+  // Números colados e separadores que quebrariam a frase.
+  text = text.replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2").replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2");
+  text = text.replace(/\b(\d{1,2})\s*[h:]\s*(\d{2})\b/gi, (_, h, m) =>
+    m === "00" ? `${h} horas` : `${h} horas ${Number(m)}`,
+  );
+  text = text.replace(/\b(\d{1,2})\s*h\b/gi, "$1 horas");
+  text = text.replace(/\bpor cento\b/gi, "%");
+  text = spelledNumbers(text);
+  text = text.replace(/R\$\s*(\d+)(?:,00)?(?:,(\d{2}))?/g, (_, r, c) =>
+    c ? `${r} reais ${c} centavos` : `${r} reais`,
+  );
+  text = text.replace(/\s*%/g, " porcento");
+  text = text.replace(/(?<!\p{L})[àa]s (\d{1,2})(?! ?(?:horas?\b|\d))/giu, "às $1 horas");
+  text = text.replace(/(?<!\p{L})[àa] uma hora(?!\p{L})/giu, () => "1 horas");
+  return text.replace(/(?:\s*,)+/g, ",").replace(/^[\s,]+/, "").replace(/\s{2,}/g, " ").trim();
+}

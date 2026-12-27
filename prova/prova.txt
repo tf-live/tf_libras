@@ -1,0 +1,40 @@
+Boa noite a todas e a todos.;BOA_NOITE TODOS;NOITE
+Sejam muito bem-vindos à nossa conferência.;BEM_VINDO NOSSO CONFERÊNCIA;SER VIR
+Em dez minutos vamos retomar a transmissão.;10 MINUTO TRANSMISSÃO;IR
+Obrigada por participarem com a gente.;OBRIGADO|AGRADECER PARTICIPAR;OBRIGADA OBRIGAR
+A palestra foi transferida para o segundo andar.;PALESTRA TRANSFERIR|MUDAR ANDAR&PRÉDIO|ANDAR&SUPERIOR_EDIFÍCIO;IR TRANSFERIDA ANDAR ANDAR&CAMINHAR
+O contrato foi assinado ontem.;ONTEM CONTRATO ASSINAR;IR ASSINADO
+As vendas caíram vinte por cento.;VENDA|VENDER CAIR&DIMINUIR 20 %;CAIR CEM 100
+Cerca de setenta e cinco por cento aprovaram.;75 % APROVAR;CEM POR
+O sorteio será às dezenove horas.;SORTEIO|SORTEAR 19 HORA;SER
+O almoço é das 12h às 13h30.;ALMOÇO|ALMOÇAR 12 HORA 13 HORA 30;12H 13H30
+O curso custa mil e duzentos reais.;CURSO|CURSO&ESTUDAR CUSTAR 1200 REAL;MIL REAIS
+A empresa nasceu em mil novecentos e noventa e oito.;EMPRESA 1998;MIL
+Ela pagou a conta de luz.;PAGAR CONTA&LUZ;CONTA CONTA&LOGIN
+Ele esqueceu a senha da conta.;ESQUECER SENHA CONTA&LOGIN;CONTA&LUZ
+O time perdeu a bola no meio do campo.;TIME PERDER BOLA CAMPO&FUTEBOL;CAMPO&RURAL
+Meus avós moram no campo, na fazenda.;MORAR CAMPO&RURAL FAZENDA&PROPRIEDADE;CAMPO&FUTEBOL FAZENDA&TECIDO
+A rede caiu e estamos sem internet.;REDE&INFORMÁTICA INTERNET;REDE&PESCAR REDE&BALANÇO
+Siga a gente nas redes sociais.;REDE&SOCIAL|REDE_SOCIAL;REDE&PESCAR
+O pescador jogou a rede no mar.;PESCADOR REDE&PESCAR MAR;REDE&INFORMÁTICA
+Abra a janela, por favor.;ABRIR&JANELA POR_FAVOR;ABRIR
+Abra o arquivo no computador.;ABRIR&ARQUIVO COMPUTADOR;ABRIR&JANELA
+Feche a porta quando sair.;FECHAR&PORTA SAIR;FECHAR
+A sala de reunião está ocupada.;SALA&REUNIÃO|SALA_DE_REUNIÃO OCUPADO;OCUPADA ESTAR
+Ele toca violão muito bem.;TOCAR&VIOLÃO;TOCAR
+O celular está sem sinal.;CELULAR SINAL&ANTENA;SINAL&LIBRAS SINAL&SEMÁFORO
+Pare no sinal vermelho.;PARAR SINAL&SEMÁFORO VERMELHO;SINAL&ANTENA
+O ponto de ônibus fica ali na esquina.;PONTO&ÔNIBUS|PONTO_DE_ÔNIBUS ESQUINA;PONTO
+Os alunos fizeram a prova de matemática.;ALUNO PROVA&AVALIAÇÃO MATEMÁTICA;PROVA&BALA
+O juiz pediu uma prova do crime.;JUIZ PROVA&EVIDÊNCIA CRIME;PROVA&AVALIAÇÃO
+A Vitória e o Caio vão apresentar.;V I T Ó R I A CAIO APRESENTAR;VITÓRIA
+O engenheiro Marcos Lima explicou o projeto.;ENGENHEIRO MARCOS L I M A EXPLICAR PROJETO;LIMA
+Tipo assim, o som, o som falhou.;SOM FALHAR|FALHAR&QUEBRAR|FALHAR&ERRAR;TIPO ASSIM
+A câmera três está desfocada.;CÂMERA 3;ESTAR
+As portas foram abertas às sete da noite.;PORTA ABRIR&PORTA 7 HORA NOITE;IR ABERTAS
+O projeto ainda não foi aprovado.;PROJETO AINDA NÃO_APROVAR|APROVAR;IR APROVADO
+Você já almoçou?;VOCÊ JÁ ALMOÇAR [INTERROGAÇÃO];
+Vocês estão me ouvindo bem?;VOCÊS OUVIR [INTERROGAÇÃO];ESTAR
+Semana que vem não teremos encontro.;NÃO_TER ENCONTRO;TER
+Agradecemos aos nossos patrocinadores.;AGRADECER NOSSO PATROCINADOR;
+O estacionamento custa vinte reais.;ESTACIONAMENTO CUSTAR 20 REAL;REAIS

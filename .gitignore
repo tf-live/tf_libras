@@ -1,0 +1,26 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Pacote de sinais local do avatar próprio (GPL-3.0, montado no Docker)
+/sinais/
+
+# TF Libras
+/build/
+/saida/
+/baixados/
+__pycache__/
+*.zip
+*.onnx
