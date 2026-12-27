@@ -133,6 +133,8 @@ class Network:
         self.browser: HiddenBrowser | None = None
         self._visible = True
         self.light = False
+        self.engine = ""
+        self._software = False
         self._watch = threading.Event()
 
     def _saved(self) -> dict[str, Any]:
@@ -158,15 +160,35 @@ class Network:
         self.output = OmtOutput(self._folder / "omt")
         self.output.visible = self._visible
         self.output.start()
-        self.light = self._option("leve", False)
+        self.light = self._option("leve", False) or self._software
         self._open_browser()
         self._watch = threading.Event()
         threading.Thread(target=self._check_speed, args=(self._watch,), daemon=True).start()
 
     def _open_browser(self) -> None:
         url = f"http://127.0.0.1:{self._port}/janela.html?rede=1" + ("&leve=1" * self.light)
-        self.browser = HiddenBrowser(url, self._data / "navegador")
+        extra = SOFTWARE_DRAWING if self._software else ()
+        self.browser = HiddenBrowser(url, self._data / "navegador", extra)
         self.browser.start()
+
+    def drawing_with(self, engine: str) -> bool:
+        """A janela diz com que motor vai desenhar. Devolve se ela pode continuar."""
+        self.engine = engine
+        log.info("Desenho: %s", engine)
+        # O desenho por software do Windows (WARP) trava o computador com o avatar; o do
+        # próprio navegador (SwiftShader) dá conta no modo leve.
+        if self._software or not re.search(r"Basic Render|WARP|SwiftShader|nenhum", engine):
+            return True
+        log.warning("Sem placa de vídeo: modo leve por software")
+        self._software = self.light = True
+        threading.Thread(target=self._reopen, daemon=True).start()
+        return False
+
+    def _reopen(self) -> None:
+        if self.browser:
+            self.browser.close()
+        if self.output:
+            self._open_browser()
 
     def _check_speed(self, stop: threading.Event) -> None:
         """Se o computador não dá conta do desenho completo, passa para o modo leve."""
@@ -180,9 +202,8 @@ class Network:
                 continue
             log.warning("Desenho lento (%s quadros por segundo): modo leve", output.fps)
             self.light = True
-            browser.close()
             if not stop.is_set():
-                self._open_browser()
+                self._reopen()
 
     def stop(self) -> None:
         self._watch.set()
@@ -208,7 +229,15 @@ class Network:
         base = self.output.status() if self.output else {"ativa": False, "erro": None}
         problem = base["erro"] or (self.browser.error if self.browser else None)
         on = self.output is not None
-        return {**base, "ligada": on, "erro": problem, "leve": self.light}
+        return {**base, "ligada": on, "erro": problem, "leve": self.light, "motor": self.engine}
+
+
+# Só o motor de software do navegador, que não usa a placa nem o WARP.
+SOFTWARE_DRAWING = ("--use-angle=swiftshader", "--enable-unsafe-swiftshader")
+
+
+class DrawingRequest(BaseModel):
+    motor: str = Field(max_length=300)
 
 
 class NetworkRequest(BaseModel):
@@ -353,6 +382,10 @@ def add_tf_routes(app: FastAPI, folder: Path, network: Network) -> None:
     def set_network(body: NetworkRequest) -> dict[str, Any]:
         network.set(body.ligada)
         return network.status()
+
+    @app.post("/v1/tf/desenho")
+    def drawing(body: DrawingRequest) -> dict[str, bool]:
+        return {"seguir": network.drawing_with(body.motor)}
 
     @app.websocket("/v1/tf/video")
     async def video(websocket: WebSocket) -> None:
@@ -537,7 +570,7 @@ def self_test(folder: Path, data: Path, network: Network, engine: Engine, port: 
     try:
         report["voz"] = engine.transcribe(read_sample(folder))
         end = time.monotonic() + 120
-        while time.monotonic() < end and not (network.output and network.output.fps >= 12):
+        while time.monotonic() < end and not (network.output and network.output.fps >= 4):
             time.sleep(0.5)
         time.sleep(3)
         report["rede"] = network.status()

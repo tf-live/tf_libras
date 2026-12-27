@@ -13,7 +13,24 @@ const background = params.get("fundo");
 /** `rede=1`: aberta escondida pelo próprio programa, manda os quadros para a saída OMT. */
 const network = params.get("rede") === "1" ? new FrameSender() : undefined;
 
+/** Nome do motor de desenho, lido sem desenhar nada. */
+function drawingEngine(): string {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  if (!gl) return "nenhum";
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return name;
+}
+
 async function run(): Promise<void> {
+  if (network) {
+    const { seguir } = await postJson<{ seguir: boolean }>("/v1/tf/desenho", {
+      motor: drawingEngine(),
+    });
+    // Sem placa de vídeo: o programa vai abrir outra janela, no modo certo.
+    if (!seguir) return;
+  }
   const control = await getJson<ControlState>("/v1/tf/controle");
   const { translator, reloadGlossary } = await createTranslator();
   const avatar = await createAvatar("propio", {

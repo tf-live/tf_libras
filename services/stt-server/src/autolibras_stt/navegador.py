@@ -49,7 +49,7 @@ def _kill_with_parent(process: subprocess.Popen[bytes]) -> object | None:
     class Basic(c.Structure):
         _fields_ = [
             ("a", c.c_int64), ("b", c.c_int64), ("LimitFlags", w.DWORD), ("d", c.c_size_t),
-            ("e", c.c_size_t), ("f", w.DWORD), ("g", c.c_size_t), ("h", w.DWORD), ("i", w.DWORD),
+            ("e", c.c_size_t), ("f", w.DWORD), ("g", c.c_size_t), ("PriorityClass", w.DWORD), ("i", w.DWORD),
         ]  # fmt: skip
 
     class Extended(c.Structure):
@@ -64,7 +64,10 @@ def _kill_with_parent(process: subprocess.Popen[bytes]) -> object | None:
     k.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]
     job = k.CreateJobObjectW(None, None)
     info = Extended()
-    info.Basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    # Fecha junto com o programa (0x2000) e não passa à frente do vMix nem do áudio (0x20):
+    # o navegador dá prioridade alta ao próprio processo de vídeo.
+    info.Basic.LimitFlags = 0x2000 | 0x20
+    info.Basic.PriorityClass = 0x20
     k.SetInformationJobObject(job, 9, c.byref(info), c.sizeof(info))
     if not k.AssignProcessToJobObject(job, int(process._handle)):  # type: ignore[attr-defined]
         log.warning("Job Object: erro %s", c.get_last_error())
@@ -72,8 +75,8 @@ def _kill_with_parent(process: subprocess.Popen[bytes]) -> object | None:
 
 
 class HiddenBrowser:
-    def __init__(self, url: str, profile: Path) -> None:
-        self.url, self.profile = url, profile
+    def __init__(self, url: str, profile: Path, extra: tuple[str, ...] = ()) -> None:
+        self.url, self.profile, self.extra = url, profile, extra
         self.error: str | None = None
         self._stop = threading.Event()
         self._process: subprocess.Popen[bytes] | None = None
@@ -98,6 +101,7 @@ class HiddenBrowser:
             "--no-first-run",
             "--no-default-browser-check",
             "--mute-audio",
+            *self.extra,
             *os.environ.get("TF_LIBRAS_NAVEGADOR_OPCOES", "").split(),
             self.url,
         ]
