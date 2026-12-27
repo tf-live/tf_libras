@@ -207,5 +207,6 @@ def receive(folder: Path, address: str, count: int, seconds: float = 25) -> list
         raw = np.ctypeslib.as_array(c.cast(f.Data, c.POINTER(c.c_uint8)), (f.DataLength,))
         image = raw.reshape(f.Height, f.Stride)[:, : f.Width * 4].reshape(f.Height, f.Width, 4)
         if image[..., 3].max() > 0:
-            frames.append(image.copy())
+            # Um ponto a cada 4 basta para conferir, e não pesa na memória.
+            frames.append(image[::4, ::4].copy())
     return frames

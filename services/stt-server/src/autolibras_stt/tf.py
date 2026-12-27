@@ -529,6 +529,11 @@ def self_test(folder: Path, data: Path, network: Network, engine: Engine, port: 
     from urllib.request import Request as Call
     from urllib.request import urlopen
 
+    import faulthandler
+
+    # Se travar, o registro mostra onde.
+    trace = (data / "travou.txt").open("w", encoding="utf-8")
+    faulthandler.dump_traceback_later(240, file=trace)
     report: dict[str, Any] = {}
     try:
         report["voz"] = engine.transcribe(read_sample(folder))
@@ -538,7 +543,8 @@ def self_test(folder: Path, data: Path, network: Network, engine: Engine, port: 
         time.sleep(3)
         report["rede"] = network.status()
         before = receive_apart(data, 1)
-        still = before[0] if before else None
+        still = before[0].astype(np.int16) if before else None
+        log.info("Autoteste: recebeu %s quadro parado", len(before))
         # A janela abre a sessão ao terminar de carregar.
         while time.monotonic() < end and not session_open(port):
             time.sleep(0.5)
@@ -548,10 +554,11 @@ def self_test(folder: Path, data: Path, network: Network, engine: Engine, port: 
         urlopen(Call(f"http://127.0.0.1:{port}{path}", body, headers), timeout=10).close()
         time.sleep(1)
         after = receive_apart(data, 60)
+        log.info("Autoteste: recebeu %s quadros sinalizando", len(after))
         report["recebidos"] = len(before) + len(after)
         moved = 0.0
         for frame in after if still is not None else []:
-            moved = max(moved, float(np.abs(frame.astype(int) - still.astype(int)).mean()))
+            moved = max(moved, float(np.abs(frame.astype(np.int16) - still).mean()))
         alpha = None if still is None else still[..., 3]
         report["corpo"] = None if alpha is None else round(float((alpha > 250).mean()), 3)
         report["transparente"] = None if alpha is None else round(float((alpha < 5).mean()), 3)
