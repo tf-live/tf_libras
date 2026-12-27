@@ -51,10 +51,8 @@ class Frame(c.Structure):
 def load(folder: Path) -> c.CDLL:
     """Carrega a libomt da pasta do programa, nunca de outra do sistema."""
     name = "libomt.dll" if os.name == "nt" else "libomt.so"
-    if os.name == "nt":
-        os.add_dll_directory(str(folder))
-    else:
-        c.CDLL(str(folder / "libvmx.so"), mode=c.RTLD_GLOBAL)
+    # O codificador primeiro: a libomt o procura pelo nome e só acha se já estiver carregado.
+    c.CDLL(str(folder / ("libvmx.dll" if os.name == "nt" else "libvmx.so")), mode=c.RTLD_GLOBAL)
     lib = c.CDLL(str(folder / name))
     lib.omt_send_create.argtypes = [c.c_char_p, c.c_int]
     lib.omt_send_create.restype = c.c_void_p
@@ -69,6 +67,11 @@ def load(folder: Path) -> c.CDLL:
     lib.omt_receive.restype = c.POINTER(Frame)
     lib.omt_receive_destroy.argtypes = [c.c_void_p]
     lib.omt_receive_destroy.restype = None
+    lib.omt_setloggingfilename.argtypes = [c.c_char_p]
+    lib.omt_setloggingfilename.restype = None
+    if folder_log := os.environ.get("OMT_STORAGE_PATH"):
+        log_file = Path(folder_log) / f"omt-{os.getpid()}.log"
+        lib.omt_setloggingfilename(str(log_file).encode())
     lib.omt_settings_set_string.argtypes = [c.c_char_p, c.c_char_p]
     lib.omt_settings_set_string.restype = None
     return lib
@@ -143,7 +146,9 @@ class OmtOutput:
             lib.omt_send_getaddress(sender, text, 1024)
             self.address = text.value.decode("utf-8", "replace")
             log.info("Saída OMT: %s", self.address)
+            fast = 0
             while not self._stop.is_set():
+                began = time.monotonic()
                 image = self._latest if self.fresh and self.visible else self._blank
                 frame = Frame(
                     Type=VIDEO,
@@ -164,6 +169,14 @@ class OmtOutput:
                 lib.omt_send(sender, c.byref(frame))
                 self.sent += 1
                 self.connections = lib.omt_send_connections(sender)
+                # Quem segura o ritmo é o OMT. Se ele devolve na hora, a codificação falhou:
+                # avisa e segura aqui, para não gastar o processador inteiro.
+                if time.monotonic() - began < 0.25 / FPS:
+                    fast += 1
+                    time.sleep(1 / FPS)
+                else:
+                    fast = 0
+                self.error = "o OMT não está codificando o vídeo" if fast > FPS else None
         except Exception as error:  # noqa: BLE001
             # A saída de rede não pode derrubar a tradução.
             self.error = f"{type(error).__name__}: {error}"
