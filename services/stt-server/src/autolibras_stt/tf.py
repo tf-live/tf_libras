@@ -132,13 +132,22 @@ class Network:
         self.output: OmtOutput | None = None
         self.browser: HiddenBrowser | None = None
         self._visible = True
+        self.light = False
+        self._watch = threading.Event()
+
+    def _saved(self) -> dict[str, Any]:
+        try:
+            saved = json.loads(self._config.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return saved if isinstance(saved, dict) else {}
+
+    def _option(self, name: str, default: bool) -> bool:
+        return self._saved().get(name, default) is True
 
     @property
     def wanted(self) -> bool:
-        try:
-            return json.loads(self._config.read_text(encoding="utf-8")).get("rede", True) is True
-        except (OSError, ValueError, AttributeError):
-            return True
+        return self._option("rede", True)
 
     def start(self) -> None:
         if self.output:
@@ -149,11 +158,34 @@ class Network:
         self.output = OmtOutput(self._folder / "omt")
         self.output.visible = self._visible
         self.output.start()
-        url = f"http://127.0.0.1:{self._port}/janela.html?rede=1"
+        self.light = self._option("leve", False)
+        self._open_browser()
+        self._watch = threading.Event()
+        threading.Thread(target=self._check_speed, args=(self._watch,), daemon=True).start()
+
+    def _open_browser(self) -> None:
+        url = f"http://127.0.0.1:{self._port}/janela.html?rede=1" + ("&leve=1" * self.light)
         self.browser = HiddenBrowser(url, self._data / "navegador")
         self.browser.start()
 
+    def _check_speed(self, stop: threading.Event) -> None:
+        """Se o computador não dá conta do desenho completo, passa para o modo leve."""
+        slow = 0
+        while not self.light and not stop.wait(5):
+            output, browser = self.output, self.browser
+            if not output or not browser or browser.error:
+                continue
+            slow = slow + 1 if output.fps < 12 else 0
+            if slow < 8:
+                continue
+            log.warning("Desenho lento (%s quadros por segundo): modo leve", output.fps)
+            self.light = True
+            browser.close()
+            if not stop.is_set():
+                self._open_browser()
+
     def stop(self) -> None:
+        self._watch.set()
         if self.browser:
             self.browser.close()
         if self.output:
@@ -161,7 +193,7 @@ class Network:
         self.browser = self.output = None
 
     def set(self, on: bool) -> None:
-        self._config.write_text(json.dumps({"rede": on}), encoding="utf-8")
+        self._config.write_text(json.dumps({**self._saved(), "rede": on}), encoding="utf-8")
         if on:
             self.start()
         else:
@@ -175,7 +207,8 @@ class Network:
     def status(self) -> dict[str, Any]:
         base = self.output.status() if self.output else {"ativa": False, "erro": None}
         problem = base["erro"] or (self.browser.error if self.browser else None)
-        return {**base, "ligada": self.output is not None, "erro": problem}
+        on = self.output is not None
+        return {**base, "ligada": on, "erro": problem, "leve": self.light}
 
 
 class NetworkRequest(BaseModel):
@@ -500,7 +533,7 @@ def self_test(folder: Path, data: Path, network: Network, engine: Engine, port: 
     try:
         report["voz"] = engine.transcribe(read_sample(folder))
         end = time.monotonic() + 120
-        while time.monotonic() < end and not (network.output and network.output.fresh):
+        while time.monotonic() < end and not (network.output and network.output.fps >= 12):
             time.sleep(0.5)
         time.sleep(3)
         report["rede"] = network.status()

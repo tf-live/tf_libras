@@ -216,6 +216,7 @@ interface NetworkStatus {
   receptores?: number;
   fps?: number;
   imagem?: boolean;
+  leve?: boolean;
 }
 function paintNetwork(info: NetworkStatus): void {
   $<HTMLInputElement>("rede-ligada").checked = info.ligada;
@@ -226,7 +227,7 @@ function paintNetwork(info: NetworkStatus): void {
       ? `Com problema: ${info.erro}`
       : !info.imagem
         ? "Preparando o avatar…"
-        : `${info.nome} no ar, ${Math.round(info.fps ?? 0)} quadros por segundo, conexões: ${people}`;
+        : `${info.nome} no ar, ${Math.round(info.fps ?? 0)} quadros por segundo, conexões: ${people}${info.leve ? ". Modo leve, para não travar este computador" : ""}`;
 }
 const refreshNetwork = () =>
   getJson<NetworkStatus>("/v1/tf/rede")

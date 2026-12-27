@@ -48,11 +48,10 @@ jobs:
           "instalador: $($p.ExitCode)"
           if ($p.ExitCode) { Get-Content instala.log -Tail 40; exit 1 }
           netsh advfirewall firewall show rule name="TF Libras (OMT)"
-          $env:TF_LIBRAS_NAVEGADOR_OPCOES = "--use-angle=swiftshader --enable-unsafe-swiftshader"
           $app = "$env:ProgramFiles\TF Libras"
           $t = Start-Process "$app\TF Libras Diagnostico.exe" -ArgumentList '--autoteste' -PassThru -NoNewWindow
           $null = $t.Handle
-          if (-not $t.WaitForExit(300000)) { "demorou demais"; $t.Kill() }
+          if (-not $t.WaitForExit(420000)) { "demorou demais"; $t.Kill() }
           $d = "$env:USERPROFILE\TF Libras"
           Get-Content "$d\registro.txt" -Tail 40 -ErrorAction SilentlyContinue
           Get-Content "$d\recebe.txt" -Tail 40 -ErrorAction SilentlyContinue
@@ -67,7 +66,7 @@ jobs:
           $env:TF_LIBRAS_NAVEGADOR = "0"
           $p = Start-Process "$env:ProgramFiles\TF Libras\TF Libras.exe" -PassThru
           $u = "http://127.0.0.1:8787"
-          foreach ($i in 1..60) { Start-Sleep 1; try { $r = Invoke-RestMethod "$u/v1/tf/rede"; if ($r.imagem) { break } } catch {} }
+          foreach ($i in 1..100) { Start-Sleep 1; try { $r = Invoke-RestMethod "$u/v1/tf/rede"; if ($r.fps -ge 12) { break } } catch {} }
           $r
           (Invoke-WebRequest "$u/painel.html").StatusCode
           Invoke-RestMethod "$u/v1/tf/encerrar" -Method Post -ContentType application/json -Body '{}'
