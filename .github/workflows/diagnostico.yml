@@ -3,7 +3,7 @@ on: { push: { branches: [diagnostico] } }
 jobs:
   d:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     env: { PYTHONUTF8: "1", GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4

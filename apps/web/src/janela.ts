@@ -21,6 +21,7 @@ async function run(): Promise<void> {
     avatarUrl: control.avatar ? `/avatares/${encodeURIComponent(control.avatar)}` : undefined,
     background: background || null,
     live: true,
+    light: params.get("leve") === "1",
     onFrame: network ? (canvas) => network.capture(canvas) : undefined,
   });
   const canvas = avatar.canvas as HTMLCanvasElement;

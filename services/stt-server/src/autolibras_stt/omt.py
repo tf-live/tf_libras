@@ -146,9 +146,8 @@ class OmtOutput:
             lib.omt_send_getaddress(sender, text, 1024)
             self.address = text.value.decode("utf-8", "replace")
             log.info("Saída OMT: %s", self.address)
-            fast = 0
+            mark = time.monotonic()
             while not self._stop.is_set():
-                began = time.monotonic()
                 image = self._latest if self.fresh and self.visible else self._blank
                 frame = Frame(
                     Type=VIDEO,
@@ -169,14 +168,15 @@ class OmtOutput:
                 lib.omt_send(sender, c.byref(frame))
                 self.sent += 1
                 self.connections = lib.omt_send_connections(sender)
-                # Quem segura o ritmo é o OMT. Se ele devolve na hora, a codificação falhou:
-                # avisa e segura aqui, para não gastar o processador inteiro.
-                if time.monotonic() - began < 0.25 / FPS:
-                    fast += 1
-                    time.sleep(1 / FPS)
-                else:
-                    fast = 0
-                self.error = "o OMT não está codificando o vídeo" if fast > FPS else None
+                # Quem segura o ritmo é o OMT. Se 30 quadros saem em menos de meio segundo, a
+                # codificação está falhando: avisa e segura aqui, para não gastar o processador.
+                if self.sent % FPS == 0:
+                    spent = time.monotonic() - mark
+                    failing = spent < 0.5
+                    self.error = "o OMT não está codificando o vídeo" if failing else None
+                    if failing:
+                        time.sleep(1 - spent)
+                    mark = time.monotonic()
         except Exception as error:  # noqa: BLE001
             # A saída de rede não pode derrubar a tradução.
             self.error = f"{type(error).__name__}: {error}"

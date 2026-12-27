@@ -133,12 +133,19 @@ class Network:
         self.browser: HiddenBrowser | None = None
         self._visible = True
 
+    def _saved(self) -> dict[str, Any]:
+        try:
+            saved = json.loads(self._config.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return saved if isinstance(saved, dict) else {}
+
+    def _option(self, name: str, default: bool) -> bool:
+        return self._saved().get(name, default) is True
+
     @property
     def wanted(self) -> bool:
-        try:
-            return json.loads(self._config.read_text(encoding="utf-8")).get("rede", True) is True
-        except (OSError, ValueError, AttributeError):
-            return True
+        return self._option("rede", True)
 
     def start(self) -> None:
         if self.output:
@@ -150,6 +157,8 @@ class Network:
         self.output.visible = self._visible
         self.output.start()
         url = f"http://127.0.0.1:{self._port}/janela.html?rede=1"
+        if self._option("leve", False):
+            url += "&leve=1"
         self.browser = HiddenBrowser(url, self._data / "navegador")
         self.browser.start()
 
@@ -161,7 +170,7 @@ class Network:
         self.browser = self.output = None
 
     def set(self, on: bool) -> None:
-        self._config.write_text(json.dumps({"rede": on}), encoding="utf-8")
+        self._config.write_text(json.dumps({**self._saved(), "rede": on}), encoding="utf-8")
         if on:
             self.start()
         else:

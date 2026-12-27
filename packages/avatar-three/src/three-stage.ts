@@ -5,6 +5,8 @@ import {
   HemisphereLight,
   type Material,
   type Mesh,
+  MeshBasicMaterial,
+  type MeshStandardMaterial,
   NeutralToneMapping,
   type Object3D,
   PerspectiveCamera,
@@ -41,6 +43,8 @@ export interface ThreeVrmStageOptions {
   autoBlink?: boolean;
   /** Tira as mãos e os antebraços de dentro do corpo (padrão: sim). */
   collisions?: boolean;
+  /** Sem suavização, reflexos nem luzes: para computador sem placa de vídeo. */
+  light?: boolean;
   /** Chamado logo depois de cada quadro desenhado, com o conteúdo ainda no canvas. */
   onFrame?: (canvas: HTMLCanvasElement) => void;
 }
@@ -50,6 +54,18 @@ const FRAME_ABOVE_HEAD = 0.26;
 const FRAME_BELOW_HIPS = 0.02;
 /** Largura mínima visível (braços abertos em sinais como QUAL). */
 const FRAME_WIDTH = 1.0;
+
+/** Só a cor e a textura, sem cálculo de luz. */
+function flat(material: Material): Material {
+  const from = material as MeshStandardMaterial;
+  return new MeshBasicMaterial({
+    color: from.color,
+    map: from.map,
+    alphaTest: from.alphaTest,
+    transparent: from.transparent,
+    side: from.side,
+  });
+}
 
 /** Palco three.js: carrega o VRM, enquadra o espaço de sinalização e desenha. */
 export class ThreeVrmStage implements AvatarStage {
@@ -113,7 +129,11 @@ export class ThreeVrmStage implements AvatarStage {
     const { canvas, avatarUrl } = this.#options;
     // Com alpha sempre ligado, o fundo pode virar transparente depois (setBackground).
     // A cor sai pré-multiplicada pelo alfa, como o OBS e os navegadores esperam.
-    const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+    const renderer = new WebGLRenderer({
+      canvas,
+      antialias: !this.#options.light,
+      alpha: true,
+    });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setClearColor(0x000000, 0);
     // Neutral (Khronos PBR Neutral) preserva matiz e saturação: o tom de pele não muda.
@@ -122,10 +142,12 @@ export class ThreeVrmStage implements AvatarStage {
     this.setBackground(this.#options.background ?? null);
     // Luz de estúdio suave: o ambiente refletido (pele e olhos) e o hemisfério preenchem as
     // sombras; a luz principal modela o rosto e a contraluz separa cabelo e mãos do fundo.
-    const pmrem = new PMREMGenerator(renderer);
-    this.#scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.#scene.environmentIntensity = 0.35;
-    pmrem.dispose();
+    if (!this.#options.light) {
+      const pmrem = new PMREMGenerator(renderer);
+      this.#scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      this.#scene.environmentIntensity = 0.35;
+      pmrem.dispose();
+    }
     this.#scene.add(new HemisphereLight(0xffffff, 0x9aa4b0, 0.8));
     const lights: Array<[number, number, number, number, number]> = [
       [0xfff4e8, 1.7, 0.9, 1.9, 2.4],
@@ -151,8 +173,9 @@ export class ThreeVrmStage implements AvatarStage {
       const mesh = obj as Mesh;
       const materials = mesh.isMesh ? ([] as Material[]).concat(mesh.material) : [];
       for (const material of materials) {
-        if (material.alphaTest > 0) material.alphaToCoverage = true;
+        if (material.alphaTest > 0 && !this.#options.light) material.alphaToCoverage = true;
       }
+      if (this.#options.light && mesh.isMesh) mesh.material = materials.map(flat);
     });
     this.#scene.add(vrm.scene);
     this.#vrm = vrm;
