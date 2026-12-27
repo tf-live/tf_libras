@@ -49,15 +49,38 @@ jobs:
           if ($p.ExitCode) { Get-Content instala.log -Tail 40; exit 1 }
           netsh advfirewall firewall show rule name="TF Libras (OMT)"
           $env:TF_LIBRAS_NAVEGADOR_OPCOES = "--use-angle=swiftshader --enable-unsafe-swiftshader"
-          $t = Start-Process "$env:ProgramFiles\TF Libras\TF Libras.exe" -ArgumentList '--autoteste' -PassThru
-          if (-not $t.WaitForExit(360000)) { "demorou demais"; $t.Kill() }
+          $app = "$env:ProgramFiles\TF Libras"
+          $t = Start-Process "$app\TF Libras Diagnostico.exe" -ArgumentList '--autoteste' -PassThru -NoNewWindow
+          $null = $t.Handle
+          if (-not $t.WaitForExit(300000)) { "demorou demais"; $t.Kill() }
           $d = "$env:USERPROFILE\TF Libras"
           Get-Content "$d\registro.txt" -Tail 40 -ErrorAction SilentlyContinue
           Get-Content "$d\autoteste.json"
           Get-ChildItem "$d\omt" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_ -Tail 15 }
+          "autoteste: $($t.ExitCode)"
           if ($t.ExitCode -ne 0) { exit 1 }
           Start-Sleep 3
           "Edge que sobrou: " + @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -like '*TF Libras*').Count
+      - name: Abrir como no dia a dia
+        run: |
+          $env:TF_LIBRAS_NAVEGADOR = "0"
+          $p = Start-Process "$env:ProgramFiles\TF Libras\TF Libras.exe" -PassThru
+          $u = "http://127.0.0.1:8787"
+          foreach ($i in 1..60) { Start-Sleep 1; try { $r = Invoke-RestMethod "$u/v1/tf/rede"; if ($r.imagem) { break } } catch {} }
+          $r
+          (Invoke-WebRequest "$u/painel.html").StatusCode
+          Invoke-RestMethod "$u/v1/tf/encerrar" -Method Post -ContentType application/json -Body '{}'
+          if (-not $p.WaitForExit(20000)) { "nao encerrou"; exit 1 }
+          Start-Sleep 2
+          $n = @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -like '*TF Libras*').Count
+          "Edge que sobrou: $n"
+          if ($n -or -not $r.imagem) { exit 1 }
+      - name: Desinstalar
+        run: |
+          $u = Start-Process "$env:ProgramFiles\TF Libras\unins000.exe" -ArgumentList '/VERYSILENT' -Wait -PassThru
+          Start-Sleep 5
+          "sobrou programa: " + (Test-Path "$env:ProgramFiles\TF Libras\TF Libras.exe")
+          "dados do usuario mantidos: " + (Test-Path "$env:USERPROFILE\TF Libras")
       - name: Publicar
         run: |
           $v = "v" + (Get-Content VERSAO).Trim()

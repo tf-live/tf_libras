@@ -12,7 +12,7 @@ SINAIS = "26ffed7e8c85b9735f8a28e5e171b5636f339946"
 SHA256 = {
     OMT: "c62460174499dabe703e3e57372daf5f1dd95f890355d11e30052b9ed35bdac4",
     "silero_vad.onnx": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
-    VOZ: None,
+    VOZ: "45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d",
 }
 
 
