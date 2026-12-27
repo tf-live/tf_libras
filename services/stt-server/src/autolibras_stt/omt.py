@@ -178,23 +178,21 @@ class OmtOutput:
             self._thread.join(timeout=3)
 
 
-def receive_one(folder: Path, address: str, seconds: float = 20) -> np.ndarray | None:
-    """Recebe quadros pela rede e devolve o primeiro com imagem (usado nos testes)."""
+def receive(folder: Path, address: str, count: int, seconds: float = 25) -> list[np.ndarray]:
+    """Recebe pela rede até `count` quadros com imagem (usado no autoteste)."""
     lib = load(folder)
     receiver = lib.omt_receive_create(address.encode(), VIDEO, 2, 0)
-    last = None
+    if not receiver:
+        raise OSError("o OMT não abriu a recepção")
+    frames: list[np.ndarray] = []
     end = time.monotonic() + seconds
-    try:
-        while time.monotonic() < end:
-            pointer = lib.omt_receive(receiver, VIDEO, 1000)
-            if not pointer:
-                continue
-            f = pointer.contents
-            raw = np.ctypeslib.as_array(c.cast(f.Data, c.POINTER(c.c_uint8)), (f.DataLength,))
-            last = raw.reshape(f.Height, f.Stride)[:, : f.Width * 4].reshape(f.Height, f.Width, 4)
-            last = last.copy()
-            if last[..., 3].max() > 0:
-                return last
-        return last
-    finally:
-        lib.omt_receive_destroy(receiver)
+    while time.monotonic() < end and len(frames) < count:
+        pointer = lib.omt_receive(receiver, VIDEO, 1000)
+        if not pointer:
+            continue
+        f = pointer.contents
+        raw = np.ctypeslib.as_array(c.cast(f.Data, c.POINTER(c.c_uint8)), (f.DataLength,))
+        image = raw.reshape(f.Height, f.Stride)[:, : f.Width * 4].reshape(f.Height, f.Width, 4)
+        if image[..., 3].max() > 0:
+            frames.append(image.copy())
+    return frames

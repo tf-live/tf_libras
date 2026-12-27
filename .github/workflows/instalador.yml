@@ -55,7 +55,8 @@ jobs:
           if (-not $t.WaitForExit(300000)) { "demorou demais"; $t.Kill() }
           $d = "$env:USERPROFILE\TF Libras"
           Get-Content "$d\registro.txt" -Tail 40 -ErrorAction SilentlyContinue
-          Get-Content "$d\autoteste.json"
+          Get-Content "$d\recebe.txt" -Tail 40 -ErrorAction SilentlyContinue
+          Get-Content "$d\autoteste.json" -ErrorAction SilentlyContinue
           Get-ChildItem "$d\omt" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_ -Tail 15 }
           "autoteste: $($t.ExitCode)"
           if ($t.ExitCode -ne 0) { exit 1 }

@@ -454,12 +454,47 @@ def session_open(port: int) -> bool:
         return False
 
 
+def receive_apart(data: Path, count: int) -> list[np.ndarray]:
+    """Recebe quadros em outro processo, como faria o vMix, com limite de tempo."""
+    import subprocess
+
+    out = data / "recebido.npy"
+    out.unlink(missing_ok=True)
+    itself = [] if getattr(sys, "frozen", False) else ["-m", "autolibras_stt.tf"]
+    command = [sys.executable, *itself, "--receber", str(out), str(count)]
+    with (data / "recebe.txt").open("wb") as notes:
+        try:
+            subprocess.run(
+                command, timeout=60, stdin=subprocess.DEVNULL, stdout=notes, stderr=notes
+            )
+        except subprocess.TimeoutExpired:
+            log.error("A recepção OMT não terminou em 60 s")
+    frames = list(np.load(out)) if out.is_file() else []
+    out.unlink(missing_ok=True)
+    return frames
+
+
+def receive_main(folder: Path, data: Path) -> None:
+    import faulthandler
+
+    from .omt import receive
+
+    if sys.stderr:
+        faulthandler.dump_traceback_later(45, file=sys.stderr)
+    os.environ.setdefault("OMT_STORAGE_PATH", str(data / "omt"))
+    at = sys.argv.index("--receber")
+    frames = receive(folder / "omt", "omt://127.0.0.1:6400", int(sys.argv[at + 2]))
+    if frames:
+        np.save(sys.argv[at + 1], np.stack(frames))
+    print("quadros", len(frames), flush=True)
+    # A libomt pode demorar para fechar as conexões: o trabalho já acabou.
+    os._exit(0)
+
+
 def self_test(folder: Path, data: Path, network: Network, engine: Engine, port: int) -> int:
     """Confere o programa instalado inteiro: voz, avatar e vídeo recebido pela rede."""
     from urllib.request import Request as Call
     from urllib.request import urlopen
-
-    from .omt import receive_one
 
     report: dict[str, Any] = {}
     try:
@@ -469,8 +504,8 @@ def self_test(folder: Path, data: Path, network: Network, engine: Engine, port: 
             time.sleep(0.5)
         time.sleep(3)
         report["rede"] = network.status()
-        address = "omt://127.0.0.1:6400"
-        still = receive_one(folder / "omt", address)
+        before = receive_apart(data, 1)
+        still = before[0] if before else None
         # A janela abre a sessão ao terminar de carregar.
         while time.monotonic() < end and not session_open(port):
             time.sleep(0.5)
@@ -478,12 +513,12 @@ def self_test(folder: Path, data: Path, network: Network, engine: Engine, port: 
         path = "/v1/sessions/tf-libras-sessao-principal/text"
         headers = {"Content-Type": "application/json"}
         urlopen(Call(f"http://127.0.0.1:{port}{path}", body, headers), timeout=10).close()
+        time.sleep(1)
+        after = receive_apart(data, 60)
+        report["recebidos"] = len(before) + len(after)
         moved = 0.0
-        for _ in range(8):
-            time.sleep(0.6)
-            frame = receive_one(folder / "omt", address)
-            if still is not None and frame is not None:
-                moved = max(moved, float(np.abs(frame.astype(int) - still.astype(int)).mean()))
+        for frame in after if still is not None else []:
+            moved = max(moved, float(np.abs(frame.astype(int) - still.astype(int)).mean()))
         alpha = None if still is None else still[..., 3]
         report["corpo"] = None if alpha is None else round(float((alpha > 250).mean()), 3)
         report["transparente"] = None if alpha is None else round(float((alpha < 5).mean()), 3)
@@ -508,6 +543,8 @@ def main() -> None:
     import uvicorn
 
     folder, data = base_dir(), data_dir()
+    if "--receber" in sys.argv:
+        receive_main(folder, data)
     setup_log(data)
     port = int(os.environ.get("TF_LIBRAS_PORTA", str(PORT)))
     testing = "--autoteste" in sys.argv
