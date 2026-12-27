@@ -25,6 +25,20 @@ def find_browser() -> str | None:
     return None
 
 
+def _kill_job(job: object | None) -> None:
+    """Encerra o navegador e todos os processos que ele abriu (o de vídeo, por exemplo)."""
+    if os.name != "nt" or not job:
+        return
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    k = c.WinDLL("kernel32", use_last_error=True)
+    k.TerminateJobObject.argtypes = [w.HANDLE, w.UINT]
+    k.CloseHandle.argtypes = [w.HANDLE]
+    k.TerminateJobObject(job, 1)
+    k.CloseHandle(job)
+
+
 def _kill_with_parent(process: subprocess.Popen[bytes]) -> object | None:
     """Windows: se o programa cair, o navegador escondido fecha junto (Job Object)."""
     if os.name != "nt":
@@ -107,6 +121,8 @@ class HiddenBrowser:
                 )
                 self._job = _kill_with_parent(self._process)
                 code = self._process.wait()
+                job, self._job = self._job, None
+                _kill_job(job)
             except OSError as error:
                 self.error, code = str(error), -1
             if self._stop.wait(wait):
@@ -118,8 +134,14 @@ class HiddenBrowser:
     def close(self) -> None:
         self._stop.set()
         if self._process and self._process.poll() is None:
-            self._process.terminate()
+            job, self._job = self._job, None
+            if job:
+                _kill_job(job)
+            else:
+                self._process.terminate()
             try:
                 self._process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 self._process.kill()
+        if self._thread.is_alive() and threading.current_thread() is not self._thread:
+            self._thread.join(timeout=5)
