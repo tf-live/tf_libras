@@ -22,6 +22,7 @@ async function run(): Promise<void> {
     background: background || null,
     live: true,
     light: params.get("leve") === "1",
+    shouldDraw: network ? (canvas) => network.ready(canvas) : undefined,
     onFrame: network ? (canvas) => network.capture(canvas) : undefined,
   });
   const canvas = avatar.canvas as HTMLCanvasElement;

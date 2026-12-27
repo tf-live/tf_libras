@@ -15,14 +15,24 @@ export class FrameSender {
   #pending: Array<{ buffer: WebGLBuffer; sync: WebGLSync }> = [];
   #free: WebGLBuffer[] = [];
 
+  /**
+   * Hora de desenhar? Numa página escondida o navegador não segura o ritmo: sem esperar
+   * os quadros anteriores, a fila da placa de vídeo cresce sem fim e trava o computador.
+   */
+  ready(canvas: HTMLCanvasElement): boolean {
+    const gl = canvas.getContext("webgl2");
+    if (!gl) return true;
+    this.#collect(gl);
+    const now = performance.now();
+    if (now < this.#next || this.#pending.length >= 2) return false;
+    // Mantém o ritmo médio; depois de um engasgo, recomeça do agora.
+    this.#next = Math.max(this.#next + INTERVAL, now - INTERVAL);
+    return true;
+  }
+
   capture(canvas: HTMLCanvasElement): void {
     const gl = canvas.getContext("webgl2");
     if (!gl || canvas.width !== WIDTH || canvas.height !== HEIGHT) return;
-    this.#collect(gl);
-    const now = performance.now();
-    if (now < this.#next || this.#pending.length >= 3) return;
-    // Mantém o ritmo médio; depois de um engasgo, recomeça do agora.
-    this.#next = Math.max(this.#next + INTERVAL, now - INTERVAL);
     const buffer = this.#free.pop() ?? gl.createBuffer();
     if (!buffer) return;
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);

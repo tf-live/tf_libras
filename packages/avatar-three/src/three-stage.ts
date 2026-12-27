@@ -45,6 +45,8 @@ export interface ThreeVrmStageOptions {
   collisions?: boolean;
   /** Sem suavização, reflexos nem luzes: para computador sem placa de vídeo. */
   light?: boolean;
+  /** Diz se este quadro deve ser desenhado; a pose anda do mesmo jeito. */
+  shouldDraw?: (canvas: HTMLCanvasElement) => boolean;
   /** Chamado logo depois de cada quadro desenhado, com o conteúdo ainda no canvas. */
   onFrame?: (canvas: HTMLCanvasElement) => void;
 }
@@ -273,6 +275,7 @@ export class ThreeVrmStage implements AvatarStage {
       if (this.#options.autoBlink && manager.getExpression("blink")) this.#blink(dt);
     }
     vrm.update(dt);
+    if (this.#options.shouldDraw?.(renderer.domElement) === false) return;
     renderer.render(this.#scene, this.#camera);
     this.#options.onFrame?.(renderer.domElement);
   }

@@ -47,6 +47,7 @@ export interface CreateAvatarOptions {
   /** Ritmo de conversa, para fala ao vivo (TF Libras). */
   live?: boolean;
   light?: boolean;
+  shouldDraw?: (canvas: HTMLCanvasElement) => boolean;
   onFrame?: (canvas: HTMLCanvasElement) => void;
 }
 
@@ -96,6 +97,7 @@ export async function createAvatar(
     background: options.background,
     faceWeight: options.faceWeight,
     light: options.light,
+    shouldDraw: options.shouldDraw,
     onFrame: options.onFrame,
     timeline: options.live ? LIVE_TIMELINE_OPTIONS : undefined,
   });

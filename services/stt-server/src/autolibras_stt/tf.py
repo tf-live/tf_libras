@@ -526,10 +526,9 @@ def receive_main(folder: Path, data: Path) -> None:
 
 def self_test(folder: Path, data: Path, network: Network, engine: Engine, port: int) -> int:
     """Confere o programa instalado inteiro: voz, avatar e vídeo recebido pela rede."""
+    import faulthandler
     from urllib.request import Request as Call
     from urllib.request import urlopen
-
-    import faulthandler
 
     # Se travar, o registro mostra onde.
     trace = (data / "travou.txt").open("w", encoding="utf-8")
