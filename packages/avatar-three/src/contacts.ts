@@ -22,12 +22,28 @@ export interface ContactSample {
 /** Busca um osso humanoide normalizado do VRM (rotação de repouso identidade). */
 export type BoneLookup = (name: string) => Object3D | null | undefined;
 
-export interface ContactOptions {
-  /** Deslocamento máximo do punho, em metros (protege contra dados estranhos). */
-  maxShift: number;
+/** Um limite que freia: até `free` passa inteiro; daí em diante, sem passar de `most` (m). */
+export interface Brake {
+  free: number;
+  most: number;
 }
 
-export const DEFAULT_CONTACT_OPTIONS: ContactOptions = { maxShift: 0.25 };
+export interface ContactOptions {
+  /**
+   * Quanto cada toque pode puxar o punho. No meio do caminho a mão ainda está longe do alvo:
+   * puxada pela distância inteira, ela dava uma volta e o cotovelo pulava.
+   */
+  pull: Brake;
+  /**
+   * Recebe o deslocamento pedido e a distância do punho ao ombro (m), e devolve o deslocamento
+   * deste quadro.
+   */
+  ease?: (side: HandSide, shift: Vector3, reach: number) => Vector3;
+  /** Recebe o que falta para um toque chegar ao alvo, e devolve o que vale neste quadro. */
+  letGo?: (contact: ContactSample, missing: Vector3) => Vector3;
+}
+
+export const DEFAULT_CONTACT_OPTIONS: ContactOptions = { pull: { free: 0.06, most: 0.1 } };
 
 export interface ContactReport {
   /** Deslocamento pedido para cada punho, em metros. */
@@ -39,6 +55,10 @@ export interface ContactReport {
 /** Comprimento da falange distal em relação à anterior (o VRM não tem osso na ponta). */
 const TIP_RATIO = 0.8;
 const SIDES: HandSide[] = ["left", "right"];
+/** O cotovelo dobra até uns 150 graus: entre braço e antebraço sobra este ângulo (rad). */
+const ELBOW_SHUT = 0.56;
+/** ... e chega nesse limite aos poucos, nestes metros entre o punho e o ombro. */
+const SHUT_SOFTLY = 0.03;
 
 function pos(bone: BoneLookup, name: string): Vector3 | null {
   const node = bone(name);
@@ -71,6 +91,24 @@ export function handPoint(bone: BoneLookup, side: HandSide, point: HandPoint): V
   }
 }
 
+/**
+ * Do punho à ponta do dedo médio, com a mão aberta: é a medida em que o conversor gravou a
+ * distância entre as mãos. Medida na pose, encolhia com os dedos fechados e juntava as mãos.
+ */
+export function handLength(bone: BoneLookup, side: HandSide): number {
+  const joints = ["Hand", "MiddleProximal", "MiddleIntermediate", "MiddleDistal"].map((name) =>
+    pos(bone, `${side}${name}`),
+  );
+  let [length, last] = [0, 0];
+  for (let i = 1; i < joints.length; i++) {
+    const [from, to] = [joints[i - 1], joints[i]];
+    if (!from || !to) return 0;
+    last = from.distanceTo(to);
+    length += last;
+  }
+  return length + last * TIP_RATIO;
+}
+
 interface AnchorFrame {
   origin: Vector3;
   rotation: Quaternion;
@@ -101,10 +139,8 @@ function anchorFrame(bone: BoneLookup, contact: ContactSample): AnchorFrame | nu
   }
   const other: HandSide = contact.side === "left" ? "right" : "left";
   const origin = handPoint(bone, other, contact.other ?? contact.point);
-  const wrist = pos(bone, `${contact.side}Hand`);
-  const middle = handPoint(bone, contact.side, "middleTip");
-  if (!origin || !wrist || !middle) return null;
-  return { origin, rotation, scale: wrist.distanceTo(middle) };
+  const scale = handLength(bone, contact.side);
+  return origin && scale ? { origin, rotation, scale } : null;
 }
 
 function targetOf(frame: AnchorFrame, contact: ContactSample): Vector3 {
@@ -126,6 +162,19 @@ export function rotateWorld(node: Object3D, rotation: Quaternion): void {
   node.updateMatrixWorld(true);
 }
 
+/** `value` dentro do limite, sem quina. */
+export function softly(value: number, { free, most }: Brake): number {
+  const room = most - free;
+  return value <= free ? value : free + room * (1 - Math.exp((free - value) / room));
+}
+
+/** O maior dos dois, sem quina: perto do limite, a mão freia em vez de parar de repente. */
+function notBelow(value: number, limit: number): number {
+  const past = value - limit;
+  if (past >= SHUT_SOFTLY) return value;
+  return limit + Math.max(0, past + SHUT_SOFTLY) ** 2 / (4 * SHUT_SOFTLY);
+}
+
 /**
  * IK analítico de dois ossos (braço e antebraço) que leva o punho a `target`. O cotovelo
  * fica no plano em que já estava e a mão mantém a orientação de mundo da pose original.
@@ -141,10 +190,8 @@ export function solveArm(bone: BoneLookup, side: HandSide, target: Vector3): boo
   const handWorld = hand.getWorldQuaternion(new Quaternion());
   const lab = a.distanceTo(b);
   const lbc = b.distanceTo(c);
-  const lat = Math.min(
-    lab + lbc - 1e-4,
-    Math.max(Math.abs(lab - lbc) + 1e-4, a.distanceTo(target)),
-  );
+  const closest = Math.sqrt(lab * lab + lbc * lbc - 2 * lab * lbc * Math.cos(ELBOW_SHUT));
+  const lat = Math.min(lab + lbc - 1e-4, notBelow(a.distanceTo(target), closest));
 
   // 1. Dobra o cotovelo até a distância ombro–punho ficar certa.
   const ba = a.clone().sub(b).normalize();
@@ -173,6 +220,51 @@ export function solveArm(bone: BoneLookup, side: HandSide, target: Vector3): boo
   return true;
 }
 
+/** Em quanto tempo um toque que passou deixa de contar (s). */
+const FORGET = 0.6;
+/** Quando a mão volta a tocar, quanto da diferença ela recupera em 1/60 s. */
+const REGRIP = 0.18;
+
+/**
+ * Ao soltar, a mão vai embora com a correção que tinha no toque, e ela some aos poucos. Puxada
+ * até o fim para o ponto que está deixando, a mão ficava presa e saía num arranco.
+ */
+export class LettingGo {
+  readonly #touches = new Map<
+    string,
+    { missing: Vector3; weight: number; peak: number; seen: number }
+  >();
+  #frame = 0;
+  #dt = 1 / 60;
+
+  /** Um quadro novo: esquece os toques que não existem mais. */
+  next(dt: number): void {
+    this.#frame += 1;
+    this.#dt = dt;
+    for (const [kind, touch] of this.#touches) {
+      if (touch.seen < this.#frame - 1) this.#touches.delete(kind);
+    }
+  }
+
+  step({ side, anchor, point, other, weight }: ContactSample, missing: Vector3): Vector3 {
+    const kind = `${side} ${anchor} ${point} ${other ?? ""}`;
+    const touch = this.#touches.get(kind) ?? {
+      missing: missing.clone(),
+      weight: 0,
+      peak: 0,
+      seen: 0,
+    };
+    this.#touches.set(kind, touch);
+    touch.seen = this.#frame;
+    touch.peak = Math.max(weight, touch.peak * Math.exp(-this.#dt / FORGET));
+    // Com o toque inteiro vale a distância de agora; quanto mais solto, mais vale a guardada.
+    const firm = (weight / Math.max(touch.peak, 1e-6)) ** 8;
+    const follow = weight >= touch.weight ? Math.max(firm, REGRIP) : firm;
+    touch.weight = weight;
+    return touch.missing.lerp(missing, 1 - (1 - follow) ** (60 * this.#dt)).clone();
+  }
+}
+
 /**
  * Corrige a pose para os contatos: calcula, para cada mão, quanto o punho precisa andar
  * para cada ponto chegar ao alvo (média ponderada pelos pesos) e resolve o braço com IK.
@@ -184,9 +276,9 @@ export function applyContacts(
   contacts: readonly ContactSample[],
   options: Partial<ContactOptions> = {},
 ): ContactReport {
-  const { maxShift } = { ...DEFAULT_CONTACT_OPTIONS, ...options };
+  const { pull, ease, letGo } = { ...DEFAULT_CONTACT_OPTIONS, ...options };
   const report: ContactReport = { shift: { left: 0, right: 0 }, residuals: [] };
-  if (contacts.length === 0) return report;
+  if (contacts.length === 0 && !ease) return report;
   root.updateMatrixWorld(true);
 
   const mutual = new Set(
@@ -204,26 +296,30 @@ export function applyContacts(
       const point = handPoint(bone, side, contact.point);
       if (!frame || !point) continue;
       const target = targetOf(frame, contact);
-      const delta = target.clone().sub(point);
+      const missing = target.clone().sub(point);
+      const delta = letGo ? letGo(contact, missing) : missing;
       if (contact.anchor === "hand" && mutual.size === 2) delta.multiplyScalar(0.5);
+      delta.setLength(softly(delta.length(), pull));
       sum.addScaledVector(delta, contact.weight);
       total += contact.weight;
       measured.push({ contact, target, frame });
     }
     if (total === 0) continue;
     // Pesos somando mais que 1 viram média; menos que 1 deixam parte da pose original.
-    const shift = sum.divideScalar(Math.max(1, total));
-    if (shift.length() > maxShift) shift.setLength(maxShift);
-    shifts.set(side, shift);
+    shifts.set(side, sum.divideScalar(Math.max(1, total)));
   }
 
   const before = measured.map(({ contact, target, frame }) => {
     const point = handPoint(bone, contact.side, contact.point);
     return point ? point.distanceTo(target) / frame.scale : 0;
   });
-  for (const [side, shift] of shifts) {
+  for (const side of SIDES) {
+    const asked = shifts.get(side) ?? new Vector3();
     const wrist = pos(bone, `${side}Hand`);
-    if (!wrist) continue;
+    const shoulder = pos(bone, `${side}UpperArm`);
+    if (!wrist || !shoulder) continue;
+    const shift = ease ? ease(side, asked, wrist.distanceTo(shoulder)) : asked;
+    if (shift.lengthSq() < 1e-10) continue;
     solveArm(bone, side, wrist.add(shift));
     report.shift[side] = shift.length();
   }

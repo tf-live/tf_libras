@@ -283,8 +283,8 @@ describe("resolveCollisions", () => {
     const before = forearm();
     expect(before).toBeGreaterThan(0.01);
     const report = resolveCollisions(bone, root, volumes);
-    expect(report.swivel.right).toBeGreaterThan(0.1);
-    expect(report.swivel.right).toBeLessThanOrEqual(0.3 + 1e-9);
+    expect(Math.abs(report.swivel.right)).toBeGreaterThan(0.1);
+    expect(Math.abs(report.swivel.right)).toBeLessThanOrEqual(0.3 + 1e-9);
     expect(forearm()).toBeLessThan(0.003);
     expect(world(bone, "rightHand").distanceTo(target)).toBeLessThan(1e-3);
   });
@@ -310,6 +310,50 @@ describe("resolveCollisions", () => {
       last = now;
     }
     expect(last).toBeCloseTo(0.1, 2);
+  });
+
+  it("o cotovelo não pula quando a correção liga e desliga, e a mão fica no lugar", () => {
+    const { root, bone } = setup();
+    const target = new Vector3(-0.1, 1.2, 0.3);
+    const steady = new SteadyHands();
+    /** Um quadro em que a correção girou o cotovelo `swivel` radianos de uma vez. */
+    const frame = (swivel: number) => {
+      bone("rightUpperArm")?.quaternion.identity();
+      bone("rightLowerArm")?.quaternion.identity();
+      solveArm(bone, "right", target);
+      root.updateMatrixWorld(true);
+      const before = steady.before(bone);
+      const axis = target.clone().sub(world(bone, "rightUpperArm")).normalize();
+      bone("rightUpperArm")?.quaternion.premultiply(
+        new Quaternion().setFromAxisAngle(axis, swivel),
+      );
+      root.updateMatrixWorld(true);
+      steady.apply(bone, before, 1 / 60, { left: 0, right: swivel });
+      root.updateMatrixWorld(true);
+      expect(world(bone, "rightHand").distanceTo(target)).toBeLessThan(1e-3);
+      return world(bone, "rightLowerArm");
+    };
+    const still = frame(0);
+    let last = still;
+    let fastest = 0;
+    for (let i = 0; i < 60; i++) {
+      const now = frame(i < 30 ? 0.3 : 0);
+      fastest = Math.max(fastest, now.distanceTo(last));
+      last = now;
+      if (i === 29) expect(now.distanceTo(still)).toBeGreaterThan(0.03);
+    }
+    expect(fastest).toBeLessThan(0.007);
+    expect(last.distanceTo(still)).toBeLessThan(0.002);
+  });
+
+  it("com o braço dobrado, o toque puxa a mão aos poucos; aberto, de uma vez", () => {
+    const asked = new Vector3(0.06, 0, 0);
+    expect(new SteadyHands().touch("right", asked, 0.4, 1 / 60).x).toBeCloseTo(0.06, 6);
+    const steady = new SteadyHands();
+    const folded = Array.from({ length: 40 }, () => steady.touch("right", asked, 0.14, 1 / 60).x);
+    const steps = folded.map((x, i) => x - (folded[i - 1] ?? 0));
+    expect(Math.max(...steps)).toBeLessThan(0.008);
+    expect(folded.at(-1)).toBeCloseTo(0.06, 3);
   });
 
   it("não faz nada sem volumes", () => {

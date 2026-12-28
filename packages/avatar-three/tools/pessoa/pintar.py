@@ -9,8 +9,8 @@ U=np.arange(T)/T; hit[int(.33*T):int(.48*T),:int(.17*T)]=0; hit[int(.85*T):,int(
 foto=cv2.imread('foto.png')[:,:,:3]; fl=cv2.cvtColor(foto,cv2.COLOR_BGR2LAB).astype('f4')
 # máscaras da foto: pessoa, cabelo, camiseta
 bg=foto[5:60,5:60].reshape(-1,3).mean(0); pes=(np.abs(foto-bg).max(2)>26).astype('u1'); pes=cv2.morphologyEx(pes,cv2.MORPH_CLOSE,np.ones((9,9)))
-gola=np.zeros((H,W),'u1'); cv2.fillPoly(gola,[np.array([[0,1060],[165,1060],[120,1130],[175,1225],[280,1300],[430,1330],[590,1300],[700,1225],[765,1130],[715,1055],[870,1060],[870,1380],[0,1380]])],1)
-val=pes&(1-cv2.dilate(gola,np.ones((25,25))))
+cz=cv2.cvtColor(foto,cv2.COLOR_BGR2GRAY); gola=((cz<74)&(np.arange(H)[:,None]>1062)).astype('u1'); gola=cv2.morphologyEx(gola,cv2.MORPH_CLOSE,np.ones((21,21))); _,rot=cv2.connectedComponents(gola); gola=(rot==rot[H-3,W//2]).astype('u1')
+val=pes&(1-cv2.dilate(gola,np.ones((7,7))))
 # olhos: pele por cima, sem o globo pintado
 oe=[33,246,161,160,159,158,157,173,133,155,154,153,145,144,163,7]; od=[263,466,388,387,386,385,384,398,362,382,381,380,374,373,390,249]
 mo=np.zeros((H,W),'u1')
@@ -20,7 +20,7 @@ pele=cv2.inpaint(foto,cv2.dilate(mo,np.ones((3,3))),5,cv2.INPAINT_TELEA)
 def estica(im,ok):
   _,lab=cv2.distanceTransformWithLabels((1-ok).astype('u1'),cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL)
   ys,xs=np.nonzero(ok); m=np.zeros(lab.max()+1,int); m[lab[ys,xs]]=np.arange(len(ys)); k=m[lab]; return im[ys[k],xs[k]]
-ok=cv2.erode(val,np.ones((19,19))); cheia=estica(pele,ok)
+ok=cv2.erode(pes,np.ones((19,19)))&(1-cv2.dilate(gola,np.ones((9,9)))); cheia=estica(pele,ok)   # a pele da foto vai até a beirada da gola
 # pescoço e peito: a camiseta da foto sai e a pele continua por baixo dela, sem degrau
 def enche(im,ok,s_=6):
   h_,w_=im.shape[0]//s_,im.shape[1]//s_; k_=ok.astype('f4'); a=[cv2.resize(im.astype('f4')*k_[...,None],(w_,h_),interpolation=cv2.INTER_AREA)]; b=[cv2.resize(k_,(w_,h_),interpolation=cv2.INTER_AREA)]
@@ -29,7 +29,7 @@ def enche(im,ok,s_=6):
   for A_,B_ in zip(a[-2::-1],b[-2::-1]): u_=cv2.resize(x_,(A_.shape[1],A_.shape[0]),interpolation=cv2.INTER_LINEAR); p_=np.clip(B_*4,0,1)[...,None]; x_=u_*(1-p_)+A_/np.maximum(B_,1e-4)[...,None]*p_
   return cv2.resize(cv2.GaussianBlur(x_,(0,0),2),(im.shape[1],im.shape[0]),interpolation=cv2.INTER_CUBIC)
 so_pescoco=ok.copy(); so_pescoco[:985]=0; peito=enche(cv2.GaussianBlur(cheia,(0,0),4),so_pescoco)
-perto_gola=cv2.distanceTransform((1-cv2.dilate(gola,np.ones((25,25)))).astype('u1'),cv2.DIST_L2,5)
+perto_gola=cv2.distanceTransform((1-cv2.dilate(gola,np.ones((9,9)))).astype('u1'),cv2.DIST_L2,5)
 # ---- textura de pele original, no tamanho novo e no tom da foto
 im=j['images'][0]; bv=j['bufferViews'][im['bufferView']]; o=bv.get('byteOffset',0); base=cv2.imdecode(np.frombuffer(bytes(g.b[o:o+bv['byteLength']]),'u1'),1); base=cv2.resize(base,(T,T),interpolation=cv2.INTER_CUBIC)
 bl=cv2.cvtColor(base,cv2.COLOR_BGR2LAB).astype('f4')
@@ -46,7 +46,7 @@ fx=((ax-cb[0])/esc+ca[0]).astype('f4'); fy=((ay-cb[1])/esc+ca[1]).astype('f4')
 # lado do rosto: a forma geral vem da borda da foto (sem os riscos dela) e a textura fina
 # vem de uma faixa estreita de pele ao lado, para não repetir olho, sobrancelha ou bigode
 fi=np.degrees(np.arctan2(np.abs(N[...,0]),np.maximum(N[...,2],1e-4))); F1=52.
-orelha=(np.abs(P[...,0])>.0762)&(P[...,1]>1.538)&(P[...,1]<1.648)&(P[...,2]<.052)
+orelha=(np.abs(P[...,0])>.0762)&(P[...,1]>1.538)&(P[...,1]<1.612)&(P[...,2]<.052)
 ys=np.linspace(1.47,1.745,56); lados=[]
 for sg in(-1,1):
   lado=hit&(np.sign(P[...,0])==sg)&(~orelha); faixa=lado&(np.abs(fi-F1)<4)&(P[...,1]>1.46)
@@ -60,7 +60,7 @@ for sg in(-1,1):
 dist=cv2.distanceTransform(val,cv2.DIST_L2,5)
 cor=cv2.remap(cheia,fx,fy,cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE)
 # a frente do pescoço e o peito ficam neste pedaço da textura
-SP=(slice(0,int(.24*T)),slice(int(.20*T),int(.56*T))); wp=cv2.remap(perto_gola,fx[SP],fy[SP],cv2.INTER_LINEAR,borderMode=cv2.BORDER_CONSTANT,borderValue=0); wp=(smooth(10,60,wp)*(P[SP][...,1]>1.42))[...,None]
+SP=(slice(0,int(.24*T)),slice(int(.20*T),int(.56*T))); wp=cv2.remap(perto_gola,fx[SP],fy[SP],cv2.INTER_LINEAR,borderMode=cv2.BORDER_CONSTANT,borderValue=0); wp=smooth(0,8,wp)[...,None]
 cs_=corpo[SP].astype('f4'); cs_-=cv2.GaussianBlur(cs_,(0,0),60); novo_=cv2.remap(peito,fx[SP],fy[SP],cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)+cs_*.8; cor[SP]=np.clip(cor[SP]*wp+novo_*(1-wp),0,255).astype('u1'); del cs_,novo_,wp
 turva=cv2.GaussianBlur(cheia,(0,0),9).astype('f4'); fino=cheia.astype('f4')-cv2.GaussianBlur(cheia,(0,0),9).astype('f4'); cor=cor.astype('f4')
 wl=np.zeros((T,T),'f4'); prf=np.zeros((T,T),'f4')
@@ -79,6 +79,16 @@ def retalhos(caixa,seme,lado=46):
   o_=np.zeros((T,T,3),'f4'); o_[m_]=soma/np.sqrt(n_)[:,None]; return cv2.GaussianBlur(o_,(0,0),.6)
 pel_,bar_,fio_=retalhos((160,600,250,690),1),retalhos((215,850,300,950),2),retalhos((150,130,260,240),3)
 Lm=cv2.cvtColor(np.clip(lisa,0,255).astype('u1'),cv2.COLOR_BGR2GRAY).astype('f4'); wh=smooth(92,58,Lm)*smooth(620,520,fy); wb=smooth(690,790,fy)*smooth(930,870,fy)*smooth(150,105,Lm)*(1-wh)
+# ---- lado do rosto: a barba da foto, vista de raspão, virava uma faixa borrada. A pele de baixo é limpa, e a barba é riscada fio a fio
+zz_=P[...,2]; yy_=P[...,1]; lateral=(wl>0)&(yy_>1.455)&(yy_<1.62)&(zz_>-.02)
+def linha_da_pele(y0,meia=.004):
+  zb_=np.linspace(-.02,.13,31); o_=np.zeros((31,3),'f4'); q_=lateral&(np.abs(yy_-y0)<meia)&(~orelha); zq=zz_[q_]; cq=lisa[q_]
+  for i,z0 in enumerate(zb_): d_=np.abs(zq-z0); k_=d_<.008; o_[i]=np.median(cq[k_],0) if k_.sum()>40 else np.nan
+  for c in range(3): ok_=~np.isnan(o_[:,c]); o_[:,c]=np.convolve(np.pad(np.interp(zb_,zb_[ok_],o_[ok_,c]),3,'edge'),np.ones(7)/7,'valid')
+  return lambda z:np.stack([np.interp(z,zb_,o_[:,c]) for c in range(3)],1).astype('f4')
+alto_,pesc_=linha_da_pele(1.578),linha_da_pele(1.474); ql=lateral&(yy_<1.592); t_=smooth(1.490,1.560,yy_[ql])[:,None]; limpa=pesc_(zz_[ql])*(1-t_)+alto_(zz_[ql])*t_
+# por baixo do maxilar entra menos luz
+limpa*=(1-.24*smooth(.15,.75,-N[...,1][ql]))[:,None]; pw=(smooth(1.592,1.566,yy_[ql])*smooth(1.462,1.474,yy_[ql]))[:,None]; lisa[ql]=lisa[ql]*(1-pw)+limpa*pw; wb*=1-np.where(ql,smooth(1.592,1.566,yy_),0); wh*=1-np.where(ql,smooth(1.592,1.566,yy_),0)
 graos=pel_*(1-wh-wb)[...,None]*.9+bar_*wb[...,None]*1.15+fio_*wh[...,None]
 graos+=lisa; graos*=wl[...,None]; cor*=(1-wl)[...,None]; cor+=graos; del graos,lisa,pel_,bar_,fio_,turva,fino,wh,wb,Lm,prf
 prof=cv2.remap(zb,ax.astype('f4'),ay.astype('f4'),cv2.INTER_NEAREST,borderMode=cv2.BORDER_CONSTANT,borderValue=-1e9)
@@ -93,13 +103,55 @@ lin=lin*(1-orelha); suave_o=cv2.GaussianBlur(corpo,(0,0),7); suave_o=cv2.addWeig
 atras=corpo*(1-lin[...,None])+cabelo*lin[...,None]
 atras=atras.astype('f4'); del cabelo,lin; desce=smooth(1235,1120,fy); desce[SP]=1; w=(frente*desce).astype('f4')[...,None]; del desce
 cor*=w; atras*=1-w; res=cor+atras; del cor,atras,w,frente
+# por dentro da boca não há luz de estúdio: a pele úmida logo atrás do lábio é rosada e escurece para o fundo
+uvb=g.acc(g.prim(0)['attributes']['TEXCOORD_0']); fb=g.acc(g.prim(0)['indices']).reshape(-1,3).astype(int); cb_=uvb[fb]; db=((cb_>=[.7575,.8635])&(cb_<=[.9245,.9885])).all((1,2)); boca=np.zeros((T,T),'u1'); cv2.fillPoly(boca,[t for t in np.round(cb_[db]*T).astype(np.int32)],1)
+fundo=smooth(.149,.130,P[...,2])[...,None]; cova=smooth(0,.0025,prof-P[...,2])*(boca>0)
 m=(hit&vis).astype('f4'); m*=np.maximum(smooth(1.462,1.485,P[...,1]),smooth(1.338,1.375,P[...,1])*smooth(.150,.115,np.abs(P[...,0]))); m=cv2.GaussianBlur(m,(0,0),2)/np.maximum(cv2.GaussianBlur(hit.astype('f4'),(0,0),2),.05)*hit; m=m[...,None]
-m=m.astype('f4'); res*=m; res+=corpo*(1-m); out=np.clip(res,0,255).astype('u1'); del res,m,corpo
+m=m.astype('f4'); res*=m; res+=corpo*(1-m); cova=cv2.GaussianBlur(cova.astype('f4'),(0,0),1.5)[...,None]; res*=1-cova; res+=cova*(np.array([54,56,112],'f4')*(1-fundo)+np.array([13,14,30],'f4')*fundo); out=np.clip(res,0,255).astype('u1'); del res,m,corpo,cova,fundo
+aro=(cv2.dilate(boca,np.ones((13,13)))>0)&(boca==0); eb=estica(out,cv2.erode(boca,np.ones((3,3)))); out[aro]=eb[aro]; del eb,aro,boca
 # espalha as bordas da ilha para não aparecer costura
 nh=(~hit).astype('u1'); ilhas=np.zeros((T,T),'u1'); uv_=g.acc(g.prim(0)['attributes']['TEXCOORD_0']); f_=g.acc(g.prim(0)['indices']).reshape(-1,3).astype(int); cv2.fillPoly(ilhas,[t for t in np.round(uv_[f_]*T).astype(np.int32)],1); hit&=ilhas>0; nh=(~hit).astype('u1')
 borda=cv2.dilate(hit.astype('u1'),np.ones((161,161)))&nh&(1-ilhas); e=estica(out,hit.astype('u1')); out[borda>0]=e[borda>0]
+# na emenda entre o lábio e o lado de dentro da boca sobrava um fio claro de pele: ali um lábio encosta no outro, e é escuro
+v_=g.acc(g.prim(0)['attributes']['POSITION']); _,ix_s=np.unique(np.round(v_,5),axis=0,return_inverse=True); ix_s=ix_s.ravel(); ar_=np.concatenate([f_[:,[0,1]],f_[:,[1,2]],f_[:,[2,0]]]); ch_=np.sort(ix_s[ar_],1); ch_=ch_[:,0].astype(np.int64)*10**6+ch_[:,1]; o_=np.argsort(ch_,kind='stable'); ar_,ch_=ar_[o_],ch_[o_]; par=np.nonzero(ch_[1:]==ch_[:-1])[0]
+c_=v_[ar_[par]].mean(1); emenda=(np.sort(ar_[par],1)!=np.sort(ar_[par+1],1)).any(1)&(np.abs(c_[:,0])<.032)&(c_[:,1]>1.515)&(c_[:,1]<1.556)&(c_[:,2]>.11); labio=np.zeros((T,T),'u1')
+for e_ in np.concatenate([ar_[par][emenda],ar_[par+1][emenda]]): p_=np.round(uv_[e_]*T*16).astype(int); cv2.line(labio,tuple(map(int,p_[0])),tuple(map(int,p_[1])),255,7,cv2.LINE_AA,4)
+cx=(slice(int(.46*T),int(.57*T)),slice(int(.87*T),int(.935*T))); d_l=cv2.distanceTransform((labio<128).astype('u1'),cv2.DIST_L2,5); rec=out[cx].copy(); rec=estica(rec,(d_l[cx]>=18).astype('u1')); k_=np.maximum(smooth(-1,11,d_l[cx]),0)[...,None]; perto_=(d_l[cx]<18)[...,None]; out[cx]=np.where(perto_,np.clip(rec*(.36+.64*k_),0,255),out[cx]).astype('u1')
+al_=(cv2.GaussianBlur(labio,(0,0),1.6).astype('f4')/255*.9)[...,None]; q_=al_[...,0]>.004; out[q_]=np.clip(out[q_]*(1-al_[q_])+np.array([30,26,58],'f4')*al_[q_],0,255).astype('u1'); print('emenda do lábio',int(emenda.sum()),'arestas')
 # onde é cabelo (para a borda da cabeça ter fios, e não um contorno liso)
 lz=cv2.GaussianBlur(cv2.cvtColor(out,cv2.COLOR_BGR2GRAY).astype('f4'),(0,0),6); cab_m=smooth(96,66,lz)*np.where(N[...,2]>.35,smooth(1.640,1.655,P[...,1]),smooth(1.565,1.60,P[...,1]))*hit; cab_m*=smooth(1.652,1.676,P[...,1]); cab_m=np.where(borda>0,cv2.dilate(cab_m.astype('f4'),np.ones((41,41))),cab_m).astype('f4')
+# dentro da orelha e no vinco da frente dela há sombra de pele, e não cabelo
+fundo_=(np.abs(P[...,0])>.064)&(yy_>1.552)&(yy_<1.603)&(zz_>.010)&(zz_<.057)&hit; m_o=cv2.dilate((orelha&fundo_).astype('u1'),np.ones((61,61),'u1'))>0; m_o&=fundo_; esc_=out[m_o].astype('f4'); lu=esc_@np.array([.114,.587,.299],'f4'); k_=smooth(74,34,lu)[:,None]; tom=np.array([34,50,86],'f4')*(.62+.55*np.clip(lu/60,0,1))[:,None]; out[m_o]=np.clip(esc_*(1-k_)+tom*k_,0,255).astype('u1')
+# ---- fios: costeleta, barba até embaixo do maxilar e a passagem do cabelo na têmpora
+def curva(z,L): L=np.array(L); return np.interp(z,L[:,0],L[:,1])
+def mapa_barba(y,z):
+  cima=curva(z,[(.020,1.548),(.030,1.556),(.040,1.618),(.059,1.616),(.066,1.578),(.075,1.561),(.088,1.550),(.104,1.545),(.125,1.544)]); baixo=curva(z,[(.016,1.540),(.024,1.530),(.034,1.519),(.050,1.507),(.072,1.494),(.100,1.485),(.125,1.480)])
+  d_=smooth(-.0045,.013,cima-y)*smooth(-.007,.007,y-baixo)*smooth(.020,.034,z); sob=.10*smooth(.022,.0,baixo-y)*(y<baixo)*smooth(.03,.06,z); return np.maximum(d_,sob)
+# costeleta: do cabelo da têmpora até a barba, na frente da orelha; na foto é uma faixa escura e contínua
+def mapa_costeleta(y,z):
+  frente_c=curva(y,[(1.545,.084),(1.555,.078),(1.565,.073),(1.575,.069),(1.590,.067),(1.605,.068),(1.620,.072),(1.635,.079),(1.650,.090)]); return smooth(-.001,.005,frente_c-z)*smooth(.030,.040,z)*smooth(1.541,1.560,y)*smooth(1.662,1.646,y)*(.42+.58*smooth(1.552,1.606,y))
+# a barba é aparada: embaixo do maxilar ela acaba numa borda cheia
+def mapa_borda(y,z):
+  baixo=curva(z,[(.016,1.540),(.024,1.530),(.034,1.519),(.050,1.507),(.072,1.494),(.100,1.485),(.125,1.480)]); return smooth(-.004,.002,y-baixo)*smooth(.017,.005,y-baixo)*smooth(.026,.040,z)
+def mapa_tempora(y,z): return smooth(-.005,.013,y-curva(z,[(.0,1.597),(.030,1.603),(.044,1.601),(.055,1.604),(.062,1.609),(.069,1.620),(.082,1.635),(.098,1.648),(.112,1.656)]))
+rz=np.random.default_rng(11); lobo_=orelha|((np.abs(P[...,0])>.0695)&(yy_>1.546)&(yy_<1.574)&(zz_<.0565)&hit); longe_=cv2.dilate(lobo_.astype('u1'),np.ones((13,13),'u1'))==0; boca_=(np.abs(P[...,0])<.034)&(yy_>1.515)&(yy_<1.556)&(zz_>.09); longe_&=cv2.dilate(boca_.astype('u1'),np.ones((25,25),'u1'))==0; reg_=(wl>.02)&(yy_>1.462)&(yy_<1.668)&(zz_>.0)&longe_&hit; iy_,ix_=np.nonzero(reg_); dens_b,dens_t=mapa_barba(yy_[reg_],zz_[reg_]),mapa_tempora(yy_[reg_],zz_[reg_])*smooth(1.672,1.655,yy_[reg_])
+def vizinho(dy,dx): return P[np.clip(iy_+dy,0,T-1),np.clip(ix_+dx,0,T-1)]
+passo_=np.sqrt(np.linalg.norm(np.cross((vizinho(0,1)-vizinho(0,-1))/2,(vizinho(1,0)-vizinho(-1,0))/2),axis=1)); fino_=np.clip(np.median(passo_)/np.maximum(passo_,1e-6),.18,1)**1.25; passo_=np.minimum(passo_,np.median(passo_)*3); print('mm por ponto no lado do rosto',np.median(passo_)*1000,'barba',int((dens_b*passo_**2).sum()*1e6),'mm2, tempora',int((dens_t*passo_**2).sum()*1e6),'mm2')
+# sombra do pelo na pele: mais escura e um pouco menos corada onde a barba é cheia
+f_=out[iy_,ix_].astype('f4'); falha=np.random.default_rng(5).normal(0,1,(T//16,T//16)).astype('f4'); falha=cv2.GaussianBlur(falha,(0,0),1.6); falha=cv2.resize(falha/falha.std(),(T,T),interpolation=cv2.INTER_CUBIC)[iy_,ix_]
+dens_c,dens_j=mapa_costeleta(yy_[reg_],zz_[reg_]),mapa_borda(yy_[reg_],zz_[reg_])*np.clip(1+.2*falha,.4,1.5)
+dens_b=dens_b*np.clip(1+.28*falha,.25,1.7); ds=np.maximum(dens_b*.13*smooth(.05,.6,wl[iy_,ix_]),0); ds=np.maximum(np.maximum(ds,dens_c*(.26+.44*smooth(1.562,1.625,yy_[reg_]))),dens_j*.34*smooth(.05,.6,wl[iy_,ix_]))[:,None]; f_=f_*(1-ds)+np.array([36,38,48],'f4')*ds; out[iy_,ix_]=np.clip(f_,0,255).astype('u1')
+def riscos(dens,quantos,comp,rumo,jeito,alfa,semente):
+  r_=np.random.default_rng(semente); p_=dens*passo_**2; p_=p_/p_.sum(); k=r_.choice(len(iy_),quantos,p=p_); ok_=(ix_[k]>3)&(ix_[k]<T-4)&(iy_[k]>3)&(iy_[k]<T-4); k=k[ok_]; y0,x0=iy_[k],ix_[k]; forca_=fino_[k]*(.62+.38*np.clip(dens[k],0,1))
+  Ju=(P[y0,x0+2]-P[y0,x0-2])/4; Jv=(P[y0+2,x0]-P[y0-2,x0])/4; n0=N[y0,x0]; d3=np.array(rumo)(P[y0,x0]) if callable(rumo) else np.tile(np.array(rumo,'f4'),(len(y0),1)); d3=d3+r_.normal(0,jeito,(len(y0),3)); d3-=(d3*n0).sum(1)[:,None]*n0; d3/=np.maximum(np.linalg.norm(d3,axis=1,keepdims=True),1e-6)
+  a_,b_,c_=(Ju*Ju).sum(1),(Ju*Jv).sum(1),(Jv*Jv).sum(1); e_,g_=(Ju*d3).sum(1),(Jv*d3).sum(1); det=a_*c_-b_*b_; bom=det>1e-16; det=np.where(bom,det,1); du=(c_*e_-b_*g_)/det; dv=(a_*g_-b_*e_)/det; L_=r_.uniform(*comp,len(y0)); giro=r_.normal(0,.22,len(y0))
+  tam=np.hypot(du,dv)*L_; bom&=(tam<140); camada=np.zeros((T,T),'u1')
+  for i in np.nonzero(bom)[0]:
+    vx,vy=du[i]*L_[i]/2,dv[i]*L_[i]/2; cg,sg_=np.cos(giro[i]),np.sin(giro[i]); q0=(x0[i],y0[i]); q1=(x0[i]+vx,y0[i]+vy); q2=(q1[0]+vx*cg-vy*sg_,q1[1]+vx*sg_+vy*cg); al=int(255*r_.uniform(*alfa)*forca_[i]); pt=np.round(np.array([q0,q1])*16).astype(int); cv2.line(camada,tuple(pt[0]),tuple(pt[1]),al,1,cv2.LINE_AA,4); pt=np.round(np.array([q1,q2])*16).astype(int); cv2.line(camada,tuple(pt[0]),tuple(pt[1]),int(al*.72),1,cv2.LINE_AA,4)
+  return camada
+lad=smooth(.10,.75,wl[iy_,ix_])
+for den,n_,comp,rumo,jeito,alfa,sem,cor_ in ((dens_b*lad,3700,(.0026,.0052),(0,-.93,.22),.34,(.30,.90),21,(30,33,42)),(dens_b*lad,2100,(.0020,.0040),(0,-.90,.30),.45,(.25,.60),22,(62,74,98)),(dens_t*lad,9000,(.0045,.0090),(0,-.80,-.52),.20,(.4,1.),23,(22,24,30)),(dens_c,5600,(.0040,.0075),(0,-.97,.12),.17,(.45,1.),24,(22,24,30)),(dens_j*lad,3000,(.0030,.0052),(0,-.80,.42),.28,(.4,.95),25,(24,27,34))):
+  cm=cv2.GaussianBlur(riscos(den,n_*2,comp,rumo,jeito,alfa,sem),(0,0),.55).astype('f4')/255*1.25; cm*=(ilhas>0)&(~lobo_); m_=cm>0; o_=out[m_].astype('f4'); a_=np.minimum(cm[m_][:,None]*.92,.95); out[m_]=np.clip(o_*(1-a_)+np.array(cor_,'f4')*a_,0,255).astype('u1')
 cv2.imwrite('pele.jpg',out,[cv2.IMWRITE_JPEG_QUALITY,90]); cv2.imwrite('pele_p.jpg',cv2.resize(out,(1100,1100),interpolation=cv2.INTER_AREA))
 # ---- roupa preta
 im=j['images'][7]; bv=j['bufferViews'][im['bufferView']]; o=bv.get('byteOffset',0); r0=cv2.imdecode(np.frombuffer(bytes(g.b[o:o+bv['byteLength']]),'u1'),1); r0=cv2.resize(r0,(2048,2048),interpolation=cv2.INTER_CUBIC)
@@ -161,7 +213,7 @@ for k in range(cam):
   h=(k+1)/cam*.0026; vv=v[ids]+n[ids]*(h*ph[ids])[:,None]+np.array([0,-.0004*(k/cam)**2,0])
   j['materials'].append({'name':f'Fios{k}','alphaMode':'MASK','alphaCutoff':round(.35+.5*(k/cam),3),'pbrMetallicRoughness':{'baseColorTexture':{'index':tx},'baseColorFactor':[.9]*3+[1],'metallicFactor':0,'roughnessFactor':.85}})
   corpo_m['primitives'].append({'attributes':{'POSITION':novo(vv.astype('<f4'),'VEC3',5126),'NORMAL':no,'TEXCOORD_0':uu,'JOINTS_0':jo,'WEIGHTS_0':we},'indices':ii,'material':len(j['materials'])-1,'targets':[{'POSITION':zero} for _ in range(NT)]})
-j['materials'][4]['pbrMetallicRoughness']['baseColorFactor']=[.36,.32,.29,1]; j['materials'][5]['pbrMetallicRoughness']['baseColorFactor']=[.24,.11,.10,1]; j['materials'][4]['pbrMetallicRoughness']['roughnessFactor']=.6; j['materials'][5]['pbrMetallicRoughness']['roughnessFactor']=.8
+j['materials'][4]['pbrMetallicRoughness']['baseColorFactor']=[.86,.80,.70,1]; j['materials'][5]['pbrMetallicRoughness']['baseColorFactor']=[.42,.34,.33,1]; j['materials'][4]['pbrMetallicRoughness']['roughnessFactor']=.6; j['materials'][5]['pbrMetallicRoughness']['roughnessFactor']=.8
 v0m=j['extensions']['VRMC_vrm']['meta']; v0m['name']='TF Libras - Pessoa'; v0m['authors']=['TF Eventos','AutoLibras Tradutor']; v0m['copyrightInformation']='Pessoa fictícia gerada por IA para a TF Eventos, sobre modelo CC0 do AutoLibras Tradutor (MakeHuman).'
 # descarta as imagens antigas que ninguém usa mais
 vivas=set()

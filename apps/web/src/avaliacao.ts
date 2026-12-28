@@ -155,6 +155,7 @@ function avatarFor(kind: AvatarKind): Promise<AvatarHandle> {
         signsUrl: ui.signs.value.trim() || SIGN_PACK_URL || LOCAL_SIGNS,
         background: look?.fundo || "#c3d9e8",
         clothes: look?.roupa,
+        mouthing: look?.boca,
         live: true,
       });
       if (handle.canvas) {

@@ -50,6 +50,8 @@ export interface CreateAvatarOptions {
   supersample?: number;
   /** Peso das expressões gravadas nos sinais, de 0 a 1. */
   faceWeight?: number;
+  /** A boca forma a palavra do sinal, sem voz (só no ritmo de conversa). */
+  mouthing?: boolean;
   /** Ritmo de conversa, para fala ao vivo (TF Libras). */
   live?: boolean;
   light?: boolean;
@@ -68,6 +70,7 @@ export interface AvatarHandle {
   setClothes(color: string): void;
   setNotice(text: string | null): void;
   setSupersample(scale: number): void;
+  setMouthing(on: boolean): void;
   /** Baixa antes os sinais de uma frase que ainda está na fila. */
   prefetch(gloss: string): void;
   dispose(): void;
@@ -95,6 +98,7 @@ export async function createAvatar(
       setClothes: () => undefined,
       setNotice: () => undefined,
       setSupersample: () => undefined,
+      setMouthing: () => undefined,
       prefetch: () => undefined,
       dispose: () => {
         renderer.stop();
@@ -115,6 +119,7 @@ export async function createAvatar(
     notice: options.notice,
     supersample: options.supersample,
     faceWeight: options.faceWeight,
+    mouthing: options.mouthing === false ? 0 : 1,
     light: options.light,
     shouldDraw: options.shouldDraw,
     onFrame: options.onFrame,
@@ -130,6 +135,7 @@ export async function createAvatar(
     setClothes: (color) => renderer.setClothes(color),
     setNotice: (text) => renderer.setNotice(text),
     setSupersample: (scale) => renderer.setSupersample(scale),
+    setMouthing: (on) => renderer.setMouthing(on ? 1 : 0),
     prefetch: (gloss) => renderer.prefetch(gloss),
     dispose: () => renderer.dispose(),
   };

@@ -52,6 +52,12 @@ export const PRO_SYNONYMS: Readonly<Record<string, string>> = {
   STREAMING: "TRANSMISSÃO INTERNET",
 };
 
+/**
+ * Gravação do pacote que não é um sinal: `FALA` tem 22 segundos, e o visual para no meio da
+ * frase. Vale o verbo, que tem o mesmo sentido.
+ */
+export const REPLACED_SIGNS: Readonly<Record<string, string>> = { FALA: "FALAR" };
+
 /** Formas de "ser" que, antes de um particípio, formam a voz passiva. */
 export const SER_PASSIVE = words("foi foram será serão sido seja sejam ser era eram");
 

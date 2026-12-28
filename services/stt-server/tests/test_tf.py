@@ -29,6 +29,7 @@ def test_janela_segue_a_cartilha_por_padrao(program: tuple[TestClient, Network, 
         "fundo": "#c3d9e8",
         "roupa": "#2b2a2c",
         "aviso": True,
+        "boca": True,
         "quadros": 60,
     }
     assert state["ritmo"] == 60 and state["nitido"] is True
@@ -36,7 +37,7 @@ def test_janela_segue_a_cartilha_por_padrao(program: tuple[TestClient, Network, 
 
 def test_janela_guarda_a_escolha(program: tuple[TestClient, Network, Path]) -> None:
     client, network, folder = program
-    look = {"fundo": "", "roupa": "#1f2a44", "aviso": False, "quadros": 30}
+    look = {"fundo": "", "roupa": "#1f2a44", "aviso": False, "boca": False, "quadros": 30}
     assert client.post("/v1/tf/janela", json=look).json() == look
     assert json.loads((folder / "config.json").read_text(encoding="utf-8"))["janela"] == look
     assert client.get("/v1/tf/controle").json()["janela"] == look

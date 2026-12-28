@@ -88,6 +88,7 @@ jobs:
           gh release view $v *> $null
           if ($LASTEXITCODE -eq 0) { "A versão $v já existe"; exit 0 }
           $soma = (Get-FileHash saida\TF-Libras-Instalador.exe).Hash.ToLower()
-          "Versão de teste. Compilada, instalada e testada no Windows pelo GitHub.`n`nSHA-256: ``$soma``" | Out-File nota.md
+          $novo = Get-Content NOVIDADES.md -Raw -Encoding utf8
+          "$novo`nVersão de teste. Compilada, instalada e testada no Windows pelo GitHub.`n`nSHA-256: ``$soma``" | Out-File nota.md -Encoding utf8
           gh release create $v saida\TF-Libras-Instalador.exe --prerelease --title "TF Libras $v" --notes-file nota.md --target $env:GITHUB_SHA
           if ($LASTEXITCODE) { exit 1 }

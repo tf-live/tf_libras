@@ -9,6 +9,7 @@ import {
   WH_SIGNS,
 } from "./gloss";
 import { moodOf } from "./mood";
+import { type MouthCue, mouthCues } from "./mouthing";
 import { type ClipTempo, HAND_SPEED_LIMIT } from "./tempo";
 
 /** Dados de um sinal no manifest do pacote (tempos em segundos na velocidade 1). */
@@ -116,6 +117,8 @@ export interface Timeline {
   expressions: ExpressionCue[];
   head: HeadCue[];
   hand: HandCue[];
+  /** Formas da boca que acompanham a palavra de cada sinal. */
+  mouth: MouthCue[];
   duration: number;
 }
 
@@ -153,6 +156,8 @@ export interface TimelineOptions {
   quickStroke: number;
   /** Preparação e retorno máximos no começo e no fim da frase (0 mantém inteiros). */
   edgeSeconds: number;
+  /** A boca forma a palavra de cada sinal, sem voz. */
+  mouthing: boolean;
 }
 
 export const DEFAULT_TIMELINE_OPTIONS: TimelineOptions = {
@@ -172,6 +177,7 @@ export const DEFAULT_TIMELINE_OPTIONS: TimelineOptions = {
   maxNaturalRate: 1.7,
   quickStroke: 0,
   edgeSeconds: 0,
+  mouthing: false,
 };
 
 /** Ajustes para fala ao vivo. */
@@ -180,11 +186,12 @@ export const LIVE_TIMELINE_OPTIONS: Partial<TimelineOptions> = {
   conversational: true,
   maxNaturalRate: 2.2,
   quickStroke: 0.42,
-  maxBlend: 0.34,
+  maxBlend: 0.38,
   // Sai do descanso devagar, como quem vai começar a falar.
   firstBlend: 0.4,
   edgeSeconds: 0.1,
   sentencePause: 0.22,
+  mouthing: true,
 };
 
 /** Sinais de apoio não passam disto em relação ao próprio ritmo de conversa. */
@@ -397,6 +404,12 @@ export function buildTimeline(
         if (first) from = Math.max(0, info.strokeStart - o.edgeSeconds);
         if (last) to = Math.min(info.duration, info.strokeEnd + o.edgeSeconds);
       }
+      if (measured) {
+        // Com o ritmo medido, a chegada e a saída são da transição. Tocar um pedaço da subida
+        // gravada depois dela fazia a mão quase parar e saltar para o lugar do sinal.
+        from = info.strokeStart;
+        to = info.strokeEnd;
+      }
       const spellingOn =
         unit.kind === "letter" && next?.kind === "letter" && next.word === unit.word;
       if (spellingOn) {
@@ -547,7 +560,26 @@ export function buildTimeline(
       expressions.push({ name: "press", start, end, weight: 0.5 });
     }
   });
-  return { segments, expressions, head, hand, duration: time };
+  const mouth = o.mouthing
+    ? segments.flatMap((seg, i) => {
+        if (seg.unit.kind === "placeholder") return [];
+        // Palavra soletrada: a boca diz a palavra inteira, devagar, enquanto a mão soletra.
+        const spelled = (other: Segment | undefined) =>
+          seg.unit.kind === "letter" &&
+          !/\d/.test(seg.unit.label) &&
+          other?.unit.kind === "letter" &&
+          other.unit.word === seg.unit.word;
+        if (spelled(segments[i - 1])) return [];
+        let last = i;
+        while (spelled(segments[last + 1])) last++;
+        const label = segments.slice(i, last + 1).reduce((word, s) => word + s.unit.label, "");
+        // A palavra começa quando a mão está chegando, como na fala de quem interpreta.
+        const start = seg.start + 0.55 * seg.blend;
+        const end = (segments[last] ?? seg).strokeEndAt + 0.08;
+        return mouthCues(label, start, end - start, last > i);
+      })
+    : [];
+  return { segments, expressions, head, hand, mouth, duration: time };
 }
 
 /** Atalho: glosa → linha do tempo. */

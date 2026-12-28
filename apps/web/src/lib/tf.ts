@@ -14,6 +14,8 @@ export interface WindowLook {
   fundo: string;
   roupa: string;
   aviso: boolean;
+  /** A boca forma a palavra do sinal, sem voz. */
+  boca: boolean;
   quadros: number;
 }
 export type ControlState = Control & {

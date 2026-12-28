@@ -1,8 +1,9 @@
 /**
  * Laudo de movimento: node laudo.mjs prova/nemer.txt
  *
- * Para cada frase, o maior giro e o maior tranco de uma junta, a maior velocidade do punho e
- * quanto a ponta de um dedo saiu do quadro (1 é a borda).
+ * Para cada frase, o maior giro e o maior tranco de uma junta, a maior velocidade do punho, o
+ * maior arranco do punho e do cotovelo (quanto o passo muda de um quadro para o outro) e quanto a
+ * ponta de um dedo saiu do quadro (1 é a borda).
  */
 import { readFileSync } from "node:fs";
 import { abre } from "./bancada.mjs";
@@ -19,13 +20,21 @@ const pessoa = await abre(1280, 1080, { supersample: 1 });
 const juntas = await pessoa.juntas();
 await pessoa.passo(1 / 60, 30);
 const linhas = [];
+const UNIDADES = {
+  giro: "graus/s",
+  tranco: "graus/s por quadro",
+  punho: "m/s",
+  "arranco do punho": "mm por quadro",
+  "arranco do cotovelo": "mm por quadro",
+  borda: "",
+};
 for (const frase of frases) {
   await pessoa.para();
   await pessoa.passo(1 / 60, 30);
   const plano = await pessoa.toca(await pessoa.traduz(frase));
   if (!plano) continue;
   const quadros = await pessoa.mede(Math.ceil((plano.d + 0.6) * 60));
-  const pior = { giro: [0, ""], tranco: [0, ""], punho: [0, ""], borda: [0, ""] };
+  const pior = Object.fromEntries(Object.keys(UNIDADES).map((nome) => [nome, [0, ""]]));
   const anota = (nome, valor, onde) => {
     if (valor > pior[nome][0]) pior[nome] = [valor, onde];
   };
@@ -40,14 +49,19 @@ for (const frase of frases) {
       anota("giro", v, `${juntas[k]} ${quando}`);
       anota("tranco", Math.abs(v - giro[i - 1][k]), `${juntas[k]} ${quando}`);
     });
-    quadro.punho.forEach((p, k) => {
-      const v = 60 * Math.hypot(...p.map((x, eixo) => x - quadros[i - 1].punho[k][eixo]));
-      anota("punho", v, `${k ? "direito" : "esquerdo"} ${quando}`);
+    ["esquerdo", "direito"].forEach((lado, k) => {
+      const passo = (parte, n) =>
+        quadros[n][parte][k].map((x, eixo) => x - quadros[n - 1][parte][k][eixo]);
+      anota("punho", 60 * Math.hypot(...passo("punho", i)), `${lado} ${quando}`);
+      for (const parte of ["punho", "cotovelo"]) {
+        const antes = passo(parte, i - 1);
+        const muda = passo(parte, i).map((x, eixo) => x - antes[eixo]);
+        anota(`arranco do ${parte}`, 1000 * Math.hypot(...muda), `${lado} ${quando}`);
+      }
     });
   });
   linhas.push({ frase, ...pior });
 }
-const UNIDADES = { giro: "graus/s", tranco: "graus/s por quadro", punho: "m/s", borda: "" };
 for (const [nome, unidade] of Object.entries(UNIDADES)) {
   const ordem = linhas.toSorted((a, b) => b[nome][0] - a[nome][0]);
   const meio = ordem[ordem.length >> 1][nome][0];

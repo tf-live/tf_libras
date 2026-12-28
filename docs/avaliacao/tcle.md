@@ -1,6 +1,6 @@
 # Termo de informação e consentimento
 
-Modelo para o teste de compreensão do avatar do AutoLibras. Antes de usar, troque o que está entre colchetes. Se o teste for uma pesquisa acadêmica, o texto final precisa ser o aprovado pelo Comitê de Ética em Pesquisa (CEP), que pode pedir mudanças.
+Modelo para o teste de compreensão do TF Libras. Antes de usar, troque o que está entre colchetes. Se o teste for uma pesquisa acadêmica, o texto final precisa ser o aprovado pelo Comitê de Ética em Pesquisa (CEP), que pode pedir mudanças.
 
 Apresente o termo em Libras, de preferência num vídeo gravado por um intérprete, e também em português escrito. A pessoa pode fazer perguntas antes de decidir. Ela fica com uma cópia assinada.
 
@@ -8,17 +8,17 @@ Apresente o termo em Libras, de preferência num vídeo gravado por um intérpre
 
 ## Convite
 
-Você está sendo convidado(a) para testar um avatar 3D que sinaliza em Libras. O avatar faz parte do AutoLibras Tradutor, um programa de computador gratuito e de código aberto que transforma português falado em Libras.
+Você está sendo convidado(a) para testar uma pessoa virtual que sinaliza em Libras. Ela faz parte do TF Libras, um programa de computador que transforma português falado em Libras. Ela é inventada: não existe uma pessoa real com aquele rosto.
 
 Quem organiza o teste: [nome da pessoa ou da equipe responsável], [instituição, se houver].
 
 ## Por que estamos fazendo este teste
 
-Queremos saber se pessoas surdas entendem o que o avatar sinaliza e o que precisa melhorar. O avatar ainda não foi avaliado por pessoas surdas, e a opinião de vocês decide o que mudar.
+Queremos saber se pessoas surdas entendem o que o programa sinaliza e o que precisa melhorar. Ele ainda não foi avaliado por pessoas surdas, e a opinião de vocês decide o que mudar.
 
 ## O que vai acontecer
 
-- Você vai assistir a frases curtas sinalizadas por um avatar no computador. Algumas frases podem aparecer com outro avatar ou com um intérprete em vídeo.
+- Você vai assistir a frases curtas sinalizadas por uma pessoa virtual no computador. Algumas frases podem aparecer com o avatar do VLibras ou com um intérprete em vídeo.
 - Depois de cada frase, você conta o que entendeu, em Libras ou por escrito, e dá duas notas de 1 a 5.
 - Você pode pedir para ver a frase de novo até duas vezes.
 - No fim, conversamos sobre o que você achou.
@@ -26,7 +26,7 @@ Queremos saber se pessoas surdas entendem o que o avatar sinaliza e o que precis
 
 O teste leva cerca de uma hora e tem uma pausa no meio. Ele acontece em [local] ou [por chamada de vídeo].
 
-Não existe resposta errada. Estamos testando o avatar, não você.
+Não existe resposta errada. Estamos testando o programa, não você.
 
 ## Riscos e desconfortos
 
@@ -34,7 +34,7 @@ Os riscos são pequenos. Você pode se cansar ou ficar incomodado(a) se não ent
 
 ## Benefícios
 
-Você não recebe benefício direto. O que você disser ajuda a melhorar uma ferramenta gratuita de acessibilidade em Libras.
+Você não recebe benefício direto. O que você disser ajuda a melhorar uma ferramenta de acessibilidade em Libras.
 
 ## Seus direitos
 

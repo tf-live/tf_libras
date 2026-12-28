@@ -218,10 +218,29 @@ describe("buildTimeline", () => {
     expect(names("NÃO_GOSTAR CASA [PONTO]")).not.toContain("smile");
   });
 
+  it("a boca forma a palavra do próprio sinal, dentro do tempo dele, só quando pedido", () => {
+    expect(planGloss("CASA EU", catalog).mouth).toEqual([]);
+    const { mouth, segments } = planGloss("CASA EU", catalog, { mouthing: true });
+    expect(mouth.map((cue) => cue.shape)).toEqual(["aa", "aa", "ee", "ou"]);
+    const second = segments[1]?.start ?? 0;
+    expect(mouth[1]?.start).toBeLessThan(second);
+    expect(mouth[2]?.start).toBeGreaterThan(second - 0.1);
+  });
+
+  it("na palavra soletrada a boca diz a palavra inteira, uma vez só", () => {
+    const { mouth, segments } = planGloss("ANA CASA", catalog, { mouthing: true });
+    expect(mouth.map((cue) => cue.shape)).toEqual(["aa", "aa", "aa", "aa"]);
+    const casa = segments[3]?.start ?? 0;
+    // A segunda vogal de ANA ainda soa com a segunda letra na mão, e acaba antes de CASA.
+    expect(mouth[1]?.end).toBeGreaterThan(segments[1]?.start ?? 0);
+    expect(mouth[1]?.end).toBeLessThan(casa + 0.3);
+  });
+
   it("devolve uma linha do tempo vazia sem sinais", () => {
     const sentences = parseGloss("[PONTO]");
     expect(buildTimeline(resolveUnits(sentences, catalog), sentences, catalog)).toEqual({
       segments: [],
+      mouth: [],
       expressions: [],
       head: [],
       hand: [],

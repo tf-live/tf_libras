@@ -3,6 +3,7 @@ import json,sys,numpy as np,cv2
 from scipy.interpolate import RBFInterpolator
 from scipy.spatial import cKDTree
 from glb import *
+from ombros import campo
 W,H,VW,CY=870,1380,.23,1.59; PX=VW/W
 def world(p): return np.stack([(p[:,0]-W/2)*PX, CY-(p[:,1]-H/2)*PX],1)
 def smooth(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
@@ -56,12 +57,24 @@ def normals(v,f):
   _,ix=np.unique(np.round(v,5),axis=0,return_inverse=True); ix=ix.ravel(); n=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]]); N=np.zeros((ix.max()+1,3))
   for k in range(3): np.add.at(N,ix[f[:,k]],n)
   N=N[ix]; return N/np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-12)
+def cabelo(v):
+  """O cabelo tem altura: a borda dele é desenhada em fios e some uns milímetros para dentro, e a cabeça saía baixa, com um degrau na têmpora."""
+  y=v[:,1]; k=(.0035*smooth(1.648,1.668,y)+.0062*smooth(1.665,1.703,y))*(np.abs(v[:,0])<.10); d=v-[0,1.60,.02]; return v+d/np.linalg.norm(d,axis=1,keepdims=True)*k[:,None]
+def orelha(v):
+  """Lóbulo e alto da orelha redondos, vistos de frente: ela começava e terminava em corte reto."""
+  v=v.copy(); y,ax=v[:,1],np.abs(v[:,0]); raiz=.0635; m=(ax>raiz)&(y>1.5455)&(y<1.6125)&(v[:,2]<.060)&(v[:,2]>-.012); ys=np.arange(1.545,1.614,.003)
+  for sg in(1,-1):
+    q=m&(v[:,0]*sg>0); fora=ax[q]-raiz; tem=np.array([fora[np.abs(y[q]-c)<.0024].max(initial=.001) for c in ys]); t=np.clip((1.576-ys)/.029,0,1); u=np.clip((ys-1.587)/.0245,0,1)
+    quer=tem.max()*np.minimum((1-t**1.6)**(1/1.6),(1-u**1.8)**(1/1.8)); v[q,0]=sg*(raiz+fora*np.interp(y[q],ys,np.minimum(1,np.maximum(quer,.001)/tem)))
+  return v
 data={}
 for m in range(7):
-  p=g.prim(m); v0=g.acc(p['attributes']['POSITION']); v=move(v0); f=g.acc(p['indices']).reshape(-1,3).astype(int); data[m]=(p,v0,v,f)
+  p=g.prim(m); v0=g.acc(p['attributes']['POSITION']); v=move(v0); f=g.acc(p['indices']).reshape(-1,3).astype(int)
+  if m==0: v=orelha(cabelo(v.astype(float))); v=v+campo(v,baixo=.004,ate=.13)(v)
+  data[m]=(p,v0,v,f)
   put(p['attributes']['POSITION'],v); n0=g.acc(p['attributes']['NORMAL'])
   if m==0:
-    n=normals(v,f); w=smooth(1.455,1.52,v0[:,1])[:,None]; n=n0*(1-w)+n*w; n/=np.linalg.norm(n,axis=1,keepdims=True); put(p['attributes']['NORMAL'],n); data['n']=n
+    n=normals(v,f); w=np.maximum(smooth(1.455,1.52,v0[:,1]),smooth(1.34,1.37,v0[:,1])*smooth(.128,.110,np.abs(v0[:,0])))[:,None]; n=n0*(1-w)+n*w; n/=np.linalg.norm(n,axis=1,keepdims=True); put(p['attributes']['NORMAL'],n); data['n']=n
 # ---- rasteriza a pele no espaço da textura e no de frente (profundidade)
 def raster(size,tri2,attrs):
   hh,ww=size; out=np.zeros((hh,ww,attrs.shape[2]),'f4'); hit=np.zeros((hh,ww),bool); zb=np.full((hh,ww),-1e9,'f4')

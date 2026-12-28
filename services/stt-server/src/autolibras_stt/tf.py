@@ -314,6 +314,8 @@ class Window(BaseModel):
     roupa: str = Field(default="#2b2a2c", pattern=COLOR)
     # Enquanto não houver teste com pessoas surdas, a tela diz que a tradução é automática.
     aviso: bool = True
+    # A boca forma a palavra do sinal, sem voz.
+    boca: bool = True
     quadros: int = Field(default=FULL_RATE, ge=LOW_RATE, le=FULL_RATE)
 
 

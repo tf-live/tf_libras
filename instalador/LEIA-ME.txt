@@ -1,31 +1,44 @@
-﻿TF LIBRAS 0.3
-Ouve português e sinaliza em Libras com uma pessoa virtual realista. Funciona sem internet.
+﻿TF LIBRAS 0.4
+Ouve português e sinaliza em Libras com uma pessoa virtual. Funciona sem internet.
 
 USAR
 1. Abra o TF Libras. O painel abre no navegador (Edge ou Chrome).
 2. Clique em Listar entradas e escolha a mesa, a interface ou o cabo do VAC.
 3. No vMix 29 ou mais novo, em qualquer PC da rede: Add Input, NDI / OMT, TF Libras.
-   O fundo já chega transparente. Em vMix mais antigo, use Web Browser com o endereço do painel.
+   Em vMix mais antigo, use Web Browser, 1280 x 1080, com o endereço do painel.
 4. Clique em Iniciar e deixe a aba do painel aberta: ela capta o áudio.
+
+A JANELA NO AR
+O fundo agora chega azul-claro, como pede a cartilha do Ministério da Justiça.
+Quer recortar? No painel, em Janela de Libras, troque o Fundo para Transparente.
+Em Full HD, use pelo menos 640 x 540. Não cubra com legenda nem GC, e não espelhe.
+O aviso Tradução automática fica embaixo das mãos. Dá para desligar no painel.
+Roupa preta, azul-marinho, cinza ou verde: escolha a que mais destaca das mãos.
+A boca forma a palavra de cada sinal, sem voz. Também dá para desligar.
 
 NÃO APARECEU NO OUTRO PC?
 A rede do Windows precisa estar como Particular, ou instale de novo marcando a opção de redes públicas.
 
 NO EVENTO
-Esconder avatar: tira do ar na hora.
+Esconder pessoa: tira do ar na hora.
 Limpar fila: apaga as frases atrasadas e o assunto lembrado.
 Marcar erro: grava a frase para revisar com pessoas surdas.
 Glossário: nomes, patrocinadores e termos do dia. Vale na hora.
+Sem placa de vídeo boa, o programa baixa sozinho para 30 quadros, menos nitidez ou modo leve.
+
+TESTE COM PESSOAS SURDAS
+No painel, em Sinais. A pessoa assiste a 32 frases e conta o que entendeu.
+As respostas ficam em avaliacao.csv, com a versão do programa.
 
 SEUS ARQUIVOS
 Ficam na pasta TF Libras do seu usuário e não se perdem ao atualizar:
-avatares (modelos .vrm), glossario.json, revisao.csv e registro.txt.
+avatares (modelos .vrm), config.json, glossario.json, revisao.csv, avaliacao.csv e registro.txt.
 
 PESSOAS DE VOCÊS
 Modelo .vrm (VRM 1.0), com esqueleto humano completo, todos os dedos e expressões do rosto.
-Tenha autorização por escrito de cada pessoa para o uso do avatar.
+Tenha autorização por escrito de cada pessoa para o uso da imagem.
 
 LIMITES
 É apoio, não substitui intérprete de Libras. Onde a lei ou o contrato pede intérprete, use um.
-A pessoa que aparece é fictícia, criada por IA. Os sinais e a pessoa virtual ainda não
-foram validados por pessoas surdas.
+A pessoa que aparece é inventada, criada por IA. Os sinais, a tradução e a pessoa virtual
+ainda não foram validados por pessoas surdas.

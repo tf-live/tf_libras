@@ -1,6 +1,13 @@
 import { AnimationClip, Object3D, Quaternion, Vector3, VectorKeyframeTrack } from "three";
 import { describe, expect, it } from "vitest";
-import { applyContacts, type ContactSample, handPoint, solveArm } from "./contacts";
+import {
+  applyContacts,
+  type ContactSample,
+  handLength,
+  handPoint,
+  LettingGo,
+  solveArm,
+} from "./contacts";
 import { SignClip } from "./sign-pack";
 
 type Spec = [name: string, parent: string | null, x: number, y: number, z: number];
@@ -97,6 +104,27 @@ describe("handPoint", () => {
   });
 });
 
+describe("braço todo dobrado", () => {
+  it("freia antes do limite do cotovelo, sem parar de repente", () => {
+    const { root, bone } = rig();
+    const shoulder = world(bone("leftUpperArm"));
+    const steps: number[] = [];
+    let last: Vector3 | undefined;
+    // O alvo entra no ombro a 1 cm por quadro.
+    for (let away = 0.4; away > 0.02; away -= 0.01) {
+      solveArm(bone, "left", shoulder.clone().add(new Vector3(0.3, -0.2, 1).setLength(away)));
+      root.updateMatrixWorld(true);
+      const wrist = world(bone("leftHand"));
+      if (last) steps.push(wrist.distanceTo(last));
+      last = wrist;
+    }
+    expect(last?.distanceTo(shoulder)).toBeGreaterThan(0.14);
+    const jerks = steps.slice(1).map((step, i) => Math.abs(step - (steps[i] ?? step)));
+    expect(steps.at(-1)).toBeLessThan(1e-4);
+    expect(Math.max(...jerks)).toBeLessThan(0.0025);
+  });
+});
+
 describe("applyContacts", () => {
   const forehead = (weight: number): ContactSample => ({
     side: "left",
@@ -107,9 +135,12 @@ describe("applyContacts", () => {
     weight,
   });
 
+  /** O boneco do teste começa de braços abertos, bem mais longe do alvo que num sinal. */
+  const far = { pull: { free: 2, most: 3 } };
+
   it("leva o ponto da mão até o alvo no rosto", () => {
     const { root, bone } = rig();
-    const report = applyContacts(bone, root, [forehead(1)], { maxShift: 1 });
+    const report = applyContacts(bone, root, [forehead(1)], far);
     const [residual] = report.residuals;
     expect(residual?.before).toBeGreaterThan(5);
     expect(residual?.after).toBeLessThan(0.01);
@@ -124,14 +155,12 @@ describe("applyContacts", () => {
 
   it("aplica só parte da correção com peso parcial e limita o deslocamento", () => {
     const full = rig();
-    const fullShift = applyContacts(full.bone, full.root, [forehead(1)], { maxShift: 1 }).shift
-      .left;
+    const fullShift = applyContacts(full.bone, full.root, [forehead(1)], far).shift.left;
     const half = rig();
-    const halfShift = applyContacts(half.bone, half.root, [forehead(0.5)], { maxShift: 1 }).shift
-      .left;
+    const halfShift = applyContacts(half.bone, half.root, [forehead(0.5)], far).shift.left;
     expect(halfShift).toBeCloseTo(fullShift / 2, 4);
     const limited = rig();
-    expect(applyContacts(limited.bone, limited.root, [forehead(1)]).shift.left).toBeCloseTo(0.25);
+    expect(applyContacts(limited.bone, limited.root, [forehead(1)]).shift.left).toBeCloseTo(0.1);
   });
 
   it("aproxima as duas mãos, cada uma andando metade do caminho", () => {
@@ -144,7 +173,7 @@ describe("applyContacts", () => {
       offset: new Vector3(),
       weight: 1,
     });
-    const report = applyContacts(bone, root, [touch("left"), touch("right")], { maxShift: 2 });
+    const report = applyContacts(bone, root, [touch("left"), touch("right")], far);
     expect(report.shift.left).toBeCloseTo(report.shift.right, 5);
     const left = handPoint(bone, "left", "middleTip");
     const right = handPoint(bone, "right", "middleTip");
@@ -154,6 +183,61 @@ describe("applyContacts", () => {
   it("não faz nada sem contatos", () => {
     const { root, bone } = rig();
     expect(applyContacts(bone, root, []).residuals).toEqual([]);
+  });
+});
+
+describe("distância entre as mãos", () => {
+  it("mede a mão aberta, mesmo com os dedos fechados", () => {
+    const { root, bone } = rig();
+    const open = handLength(bone, "right");
+    expect(open).toBeCloseTo(0.09 + 0.04 + 0.025 * 1.8, 5);
+    for (const joint of ["Proximal", "Intermediate", "Distal"]) {
+      bone(`rightMiddle${joint}`)?.quaternion.setFromAxisAngle(new Vector3(0, 0, 1), 1.5);
+    }
+    root.updateMatrixWorld(true);
+    expect(handLength(bone, "right")).toBeCloseTo(open, 6);
+  });
+});
+
+describe("soltar o toque", () => {
+  const contact = (weight: number): ContactSample => ({
+    side: "right",
+    anchor: "face",
+    point: "indexTip",
+    offset: new Vector3(),
+    weight,
+  });
+
+  it("com o toque inteiro, vale a distância de agora", () => {
+    const touch = new LettingGo();
+    for (const x of [0.05, 0.03, 0.01]) {
+      touch.next(1 / 60);
+      expect(touch.step(contact(1), new Vector3(x, 0, 0)).x).toBeCloseTo(x, 6);
+    }
+  });
+
+  it("ao soltar, a mão que vai embora não é puxada de volta", () => {
+    const touch = new LettingGo();
+    touch.next(1 / 60);
+    touch.step(contact(1), new Vector3(0.03, 0, 0));
+    let most = 0;
+    // A mão se afasta 2,5 cm por quadro enquanto o peso do toque cai.
+    for (let i = 1; i <= 8; i++) {
+      const weight = 1 - i / 9;
+      touch.next(1 / 60);
+      most = Math.max(most, touch.step(contact(weight), new Vector3(0.03 + 0.025 * i, 0, 0)).x);
+    }
+    // Presa ao alvo, a correção passaria de 20 cm.
+    expect(most).toBeLessThan(0.07);
+  });
+
+  it("um toque novo no mesmo lugar começa do zero", () => {
+    const touch = new LettingGo();
+    touch.next(1 / 60);
+    touch.step(contact(1), new Vector3(0.09, 0, 0));
+    touch.next(1 / 60);
+    touch.next(1 / 60);
+    expect(touch.step(contact(0.2), new Vector3(0.02, 0, 0)).x).toBeCloseTo(0.02, 6);
   });
 });
 

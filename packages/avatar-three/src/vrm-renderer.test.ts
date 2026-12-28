@@ -203,6 +203,39 @@ describe("TimelinePlayer", () => {
   });
 });
 
+describe("blendPoses com a palma virando quase meia volta", () => {
+  // Giro em volta do braço: do avesso para a frente, como de um "5" para um "4".
+  const palm = (degrees: number) =>
+    new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), (degrees * Math.PI) / 180);
+  const turn = (q: Quaternion | undefined) =>
+    (2 * Math.atan2(q?.x ?? 0, q?.w ?? 1) * 180) / Math.PI;
+
+  it("passa pela posição neutra, e não por trás do antebraço", () => {
+    const a: Pose = new Map([["rightHand", palm(-95)]]);
+    const b: Pose = new Map([["rightHand", palm(88)]]);
+    expect(turn(blendPoses(a, b, 0.5, new Map()).get("rightHand"))).toBeCloseTo(-3.5, 3);
+  });
+
+  it("não troca de lado no meio, mesmo que os dois sinais ainda se mexam", () => {
+    const path = new Map();
+    const seen = Array.from({ length: 21 }, (_, i) => {
+      const [u, a, b] = [i / 20, palm(-92 + 0.4 * i), palm(91 - 0.4 * i)];
+      // O mesmo giro pode chegar com o sinal trocado.
+      if (i % 3 === 0) b.set(-b.x, -b.y, -b.z, -b.w);
+      const pose = blendPoses(
+        new Map([["rightHand", a]]),
+        new Map([["rightHand", b]]),
+        u,
+        new Map(),
+        path,
+      );
+      return turn(pose.get("rightHand"));
+    });
+    const steps = seen.slice(1).map((v, i) => Math.abs(v - (seen[i] as number)));
+    expect(Math.max(...steps)).toBeLessThan(15);
+  });
+});
+
 describe("SignPack", () => {
   it("carrega o manifest, baixa cada clipe uma vez só e informa os sinais", async () => {
     const requests: string[] = [];
@@ -339,8 +372,20 @@ describe("VrmRenderer (contrato do AvatarRenderer)", () => {
     expect(stage.last.expressions.get("surprised")).toBeCloseTo(1);
     renderer.stop();
     await play;
-    await stage.advance(0.1);
+    await stage.advance(0.5);
     expect(stage.last.expressions.size).toBe(0);
+  });
+
+  it("a expressão some aos poucos no fim da frase, mesmo com outra em seguida", async () => {
+    const { stage, renderer } = await setup(["surprised", "browDown"]);
+    void renderer.play("CASA [INTERROGAÇÃO]").then(() => renderer.play("EU"));
+    await stage.advance(4);
+    const weights = stage.frames.map((frame) => frame.expressions.get("surprised") ?? 0);
+    const jumps = weights.slice(1).map((w, i) => Math.abs(w - (weights[i] ?? 0)));
+    expect(Math.max(...weights)).toBeCloseTo(1);
+    expect(weights.at(-1)).toBe(0);
+    // Entra em 0,15 s, que é o tempo de erguer a sobrancelha, e nunca cai de uma vez.
+    expect(Math.max(...jumps)).toBeLessThan(0.17);
   });
 
   it("toca as expressões gravadas no clipe com as expressões do modelo", async () => {
