@@ -21,6 +21,10 @@
         height: 100%;
         display: block;
       }
+      /* A frase fica embaixo da janela, nunca por cima de quem sinaliza. */
+      .legenda #avatar {
+        height: calc(100% - 5.5em);
+      }
       #status {
         position: fixed;
         top: 8px;
@@ -59,7 +63,7 @@
     </style>
   </head>
   <body>
-    <!-- Janela para o vMix ou OBS: só o avatar, fundo transparente. -->
+    <!-- Janela de Libras para o vMix ou OBS. -->
     <p id="status"></p>
     <p id="caption"></p>
     <script type="module" src="/src/janela.ts"></script>

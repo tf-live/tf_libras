@@ -12,7 +12,11 @@ export type SentenceCategory =
   | "pergunta-sim-nao"
   | "pergunta-qu"
   | "negacao"
-  | "emocao";
+  | "emocao"
+  | "condicao"
+  | "lugar"
+  | "evento"
+  | "quem-faz";
 
 /**
  * Condição em que a frase é mostrada: o avatar próprio, o avatar do VLibras ou o
@@ -36,7 +40,7 @@ export interface TestSentence {
   video?: string;
 }
 
-/** Frases do teste: cada categoria tem de 3 a 5 frases curtas, com sinais do dicionário. */
+/** Frases do teste: cada categoria tem de 2 a 5 frases curtas, com sinais do dicionário. */
 export const DEFAULT_SENTENCES: TestSentence[] = [
   {
     id: "c1",
@@ -215,6 +219,66 @@ export const DEFAULT_SENTENCES: TestSentence[] = [
     gloss: "ELA TRISTE [PONTO]",
     keywords: [["ela"], ["triste"]],
   },
+  {
+    id: "k1",
+    category: "condicao",
+    text: "Se chover, a festa vai ser cancelada.",
+    gloss: "SE CHOVER [CONDIÇÃO] FESTA CANCELAR [PONTO]",
+    keywords: [["se", "caso"], ["chov", "chuva"], ["festa"], ["cancel", "nao vai ter"]],
+  },
+  {
+    id: "k2",
+    category: "condicao",
+    text: "Quando terminar, me avise.",
+    gloss: "QUANDO TERMINAR [CONDIÇÃO] 2S_AVISAR_1S [PONTO]",
+    keywords: [
+      ["quando", "depois"],
+      ["termin", "acab"],
+      ["me avis", "avis"],
+    ],
+  },
+  {
+    id: "l1",
+    category: "lugar",
+    text: "O banheiro fica no segundo andar.",
+    gloss: "BANHEIRO SEGUNDO ANDAR&PRÉDIO [PONTO]",
+    keywords: [["banheiro"], ["segundo", "2"], ["andar"]],
+  },
+  {
+    id: "l2",
+    category: "lugar",
+    text: "A saída é à direita.",
+    gloss: "SAÍDA&PORTA À_DIREITA [PONTO]",
+    keywords: [["saida", "sair", "porta"], ["direita"]],
+  },
+  {
+    id: "v1",
+    category: "evento",
+    text: "O microfone está sem pilha.",
+    gloss: "MICROFONE SEM PILHA [PONTO]",
+    keywords: [["microfone"], ["sem", "acabou", "falta"], ["pilha", "bateria"]],
+  },
+  {
+    id: "v2",
+    category: "evento",
+    text: "O sinal da internet caiu.",
+    gloss: "SINAL&ANTENA INTERNET CAIR [PONTO]",
+    keywords: [["internet"], ["caiu", "cair", "parou"]],
+  },
+  {
+    id: "f1",
+    category: "quem-faz",
+    text: "Você pode me ajudar?",
+    gloss: "VOCÊ PODER 2S_AJUDAR_1S [INTERROGAÇÃO]",
+    keywords: [["voce", "?"], ["ajud"]],
+  },
+  {
+    id: "f2",
+    category: "quem-faz",
+    text: "Eu ajudo você.",
+    gloss: "1S_AJUDAR_2S [PONTO]",
+    keywords: [["eu"], ["ajud"], ["voce", "te"]],
+  },
 ];
 
 /** Gerador pseudoaleatório com semente (mulberry32): a mesma semente dá a mesma ordem. */
@@ -307,6 +371,9 @@ export function keywordScore(answer: string, keywords: readonly string[][]): num
   return Math.round((hits / keywords.length) * 100) / 100;
 }
 
+/** Como ficou o sentido, na avaliação de quem aplica o teste. */
+export type Outcome = "certo" | "parte" | "nada" | "grave";
+
 export interface TrialResult {
   participant: string;
   session: string;
@@ -321,6 +388,8 @@ export interface TrialResult {
   keywordScore: number;
   /** Naturalidade, de 1 (nada natural) a 5 (muito natural); vazio se não respondeu. */
   naturalness: number | null;
+  /** Quem aplica marca: `certo`, `parte`, `nada` ou `grave` (sentido trocado). */
+  outcome?: Outcome | "";
   /** Confiança na resposta, de 1 a 5. */
   confidence: number | null;
   replays: number;
@@ -341,6 +410,7 @@ export const CSV_COLUMNS: Array<keyof TrialResult> = [
   "gloss",
   "answer",
   "keywordScore",
+  "outcome",
   "naturalness",
   "confidence",
   "replays",

@@ -22,6 +22,7 @@ export const COPULA = words(`
   ser sou é somos são era eras éramos eram fui foi fomos foram seja sejam será serão seria
   estar estou está estamos estão estava estavas estávamos estavam estive esteve estivemos
   estiveram esteja estejam estará estarão estaria sendo sido estando estado
+  estiver estiverem estivermos estivesse estivessem fosse fossem
 `);
 
 /** Pretérito de "ser"/"ir": é IR quando seguido de destino ("foi à escola"). */

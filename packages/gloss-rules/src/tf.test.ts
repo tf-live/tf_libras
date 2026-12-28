@@ -41,7 +41,7 @@ describe("TF Libras", () => {
 
 describe("fala real de evento", () => {
   const W = new Set(
-    `AUDITÓRIO TER REFORMA PASSAR PASSAR&ROUPA PASSAR&TEMPO SEMANA LIMPAR NÓS BOA TARDE TODOS
+    `AUDITÓRIO TER NÃO_TER REFORMA PASSAR PASSAR&ROUPA PASSAR&TEMPO SEMANA LIMPAR NÓS BOA TARDE TODOS
      AJUDAR COLABORAR MILAGRE FAZER ACABAR&TERMINAR SANTOS&CIDADE EVENTO MARIA ABRIR AGORA FALA
      DEDICAR TÉCNICO FOR&INFORMÁTICA CHOVER POR_CAUSA CONSEGUIR`.split(/\s+/),
   );
@@ -59,4 +59,55 @@ describe("fala real de evento", () => {
   ])("%s", (a, b) => expect(toGlossPro(a, W)).toBe(b));
   it("não usa sinal de informática para palavra comum", () =>
     expect(toGlossPro("Se for chover.", W)).not.toContain("INFORMÁTICA"));
+});
+
+describe("regras do Nemer", () => {
+  const N = new Set(
+    `AVISAR 2S_AVISAR_1S AJUDAR AJUDA 2S_AJUDAR_1S 1S_AJUDAR_2S 3S_ENSINAR_1S ENSINAR NÓS EU VOCÊ ELES
+     DIRETOR SINAL SE CHOVER FESTA CANCELAR QUANDO TERMINAR PRECISAR CHAMAR EQUIPE QUERER USAR
+     MICROFONE PASSAR FILMAR CERIMÔNIA NÃO_QUERER ONDE MORAR BANHEIRO SEGUNDO ANDAR O_QUE ACONTECER
+     QUAL SEU_NOME MEU_NOME CÂMERA PALESTRA COMEÇAR PREÇO REAL CENTAVO DOUTORA PALESTRANTE MARCO
+     ENVIAR VÍDEO MIM INSCREVER CANAL PODER REUNIR LIGAR 1S_LIGAR_2S AMANHÃ FICAR CASA ELE`.split(
+      /\s+/,
+    ),
+  );
+  it.each([
+    // Quem recebe a ação não some.
+    ["Me avise.", "2S_AVISAR_1S [PONTO]"],
+    ["Ajude-me.", "2S_AJUDAR_1S [PONTO]"],
+    ["Você pode me ajudar?", "VOCÊ PODER 2S_AJUDAR_1S [INTERROGAÇÃO]"],
+    ["Eu ajudo você.", "1S_AJUDAR_2S [PONTO]"],
+    ["O diretor me ensinou.", "DIRETOR 3S_ENSINAR_1S [PONTO]"],
+    ["O sinal nos ajudou.", "SINAL AJUDAR NÓS [PONTO]"],
+    ["Eles me avisaram.", "ELES AVISAR EU [PONTO]"],
+    ["Eu vou te ligar amanhã.", "AMANHÃ 1S_LIGAR_2S [PONTO]"],
+    ["Nós nos reunimos.", "NÓS REUNIR [PONTO]"],
+    ["Mande o vídeo para mim.", "ENVIAR VÍDEO MIM [PONTO]"],
+    // Negação: sinal composto quando existe, senão o NÃO inteiro.
+    ["Eu não quero.", "EU NÃO_QUERER [PONTO]"],
+    ["Eles não filmaram a cerimônia.", "ELES NÃO FILMAR CERIMÔNIA [PONTO]"],
+    ["Não me avise.", "NÃO 2S_AVISAR_1S [PONTO]"],
+    // Condição marcada, e sempre antes.
+    ["Se chover, a festa vai ser cancelada.", "SE CHOVER [CONDIÇÃO] FESTA CANCELAR [PONTO]"],
+    ["Me avise quando terminar.", "QUANDO TERMINAR [CONDIÇÃO] 2S_AVISAR_1S [PONTO]"],
+    ["Se precisar de ajuda chame a equipe.", "SE PRECISAR AJUDA [CONDIÇÃO] CHAMAR EQUIPE [PONTO]"],
+    [
+      "Se quiser usar o microfone eu passo.",
+      "SE QUERER USAR MICROFONE [CONDIÇÃO] EU PASSAR [PONTO]",
+    ],
+    ["Se inscreve no canal.", "INSCREVER CANAL [PONTO]"],
+    // Interrogativo no fim da pergunta curta.
+    ["Onde você mora?", "VOCÊ MORAR ONDE [INTERROGAÇÃO]"],
+    ["O que aconteceu?", "ACONTECER O_QUE [INTERROGAÇÃO]"],
+    ["Quando começa a palestra?", "PALESTRA COMEÇAR QUANDO [INTERROGAÇÃO]"],
+    ["Como você se chama?", "SEU_NOME QUAL [INTERROGAÇÃO]"],
+    ["Qual câmera você quer?", "QUAL CÂMERA VOCÊ QUERER [INTERROGAÇÃO]"],
+    ["Onde fica o banheiro?", "BANHEIRO ONDE [INTERROGAÇÃO]"],
+    // Lugar sem verbo de ligação; permanecer continua verbo.
+    ["O banheiro fica no segundo andar.", "BANHEIRO SEGUNDO ANDAR [PONTO]"],
+    ["Ele fica em casa.", "ELE FICAR CASA [PONTO]"],
+    // Nome, preço e abreviação.
+    ["A palestrante é a Dra. Marcos.", "PALESTRANTE DOUTORA MARCOS [PONTO]"],
+    ["O preço é R$ 1.250,50.", "PREÇO 1250 REAL 50 CENTAVO [PONTO]"],
+  ])("%s", (a, b) => expect(toGlossPro(a, N)).toBe(b));
 });

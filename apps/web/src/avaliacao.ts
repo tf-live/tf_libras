@@ -17,6 +17,7 @@ import {
   type Condition,
   DEFAULT_SENTENCES,
   keywordScore,
+  type Outcome,
   parseSentenceSet,
   planSession,
   seedFrom,
@@ -25,8 +26,15 @@ import {
   type TrialResult,
   toCsv,
 } from "./lib/evaluation";
+import { type ControlState, getJson, postJson } from "./lib/tf";
 
 const STORAGE_KEY = "autolibras:avaliacao";
+/** Pacote de sinais: o do programa, quando a página é aberta por ele. */
+const LOCAL_SIGNS = new URL("/signs/", location.origin).href;
+/** Aparência da janela que vai ao ar: o teste mostra o que o público vê. */
+const look = await getJson<ControlState>("/v1/tf/controle")
+  .then((state) => state.janela)
+  .catch(() => undefined);
 /** Frase de treino: não entra nos resultados. */
 const PRACTICE_GLOSS = "OI TUDO_BEM [INTERROGAÇÃO]";
 
@@ -144,8 +152,10 @@ function avatarFor(kind: AvatarKind): Promise<AvatarHandle> {
   if (!pending) {
     pending = (async () => {
       const handle = await createAvatar(kind, {
-        signsUrl: ui.signs.value.trim() || SIGN_PACK_URL,
-        background: null,
+        signsUrl: ui.signs.value.trim() || SIGN_PACK_URL || LOCAL_SIGNS,
+        background: look?.fundo || "#c3d9e8",
+        clothes: look?.roupa,
+        live: true,
       });
       if (handle.canvas) {
         handle.canvas.hidden = true;
@@ -239,7 +249,8 @@ function setupError(message: string): void {
   ui.setupError.textContent = message;
 }
 
-ui.signs.value = new URLSearchParams(location.search).get("signs") ?? SIGN_PACK_URL;
+ui.signs.value =
+  new URLSearchParams(location.search).get("signs") ?? (SIGN_PACK_URL || LOCAL_SIGNS);
 ui.sentenceInfo.textContent = `Usando as ${DEFAULT_SENTENCES.length} frases padrão.`;
 ui.participantNumber.addEventListener("input", () => {
   ui.participantNumber.dataset.touched = "1";
@@ -357,6 +368,11 @@ function record(skipped: boolean): void {
     keywordScore: keywordScore(answer, trial.sentence.keywords),
     naturalness: skipped ? null : scaleValue("naturalness"),
     confidence: skipped ? null : scaleValue("confidence"),
+    outcome: skipped
+      ? ""
+      : ((ui.form.querySelector<HTMLInputElement>('input[name="outcome"]:checked')?.value ?? "") as
+          | Outcome
+          | ""),
     replays,
     responseSeconds: shownAt ? Math.round((performance.now() - shownAt) / 100) / 10 : 0,
     comment: skipped ? ["(pulada)", comment].filter(Boolean).join(" ") : comment,
@@ -366,6 +382,24 @@ function record(skipped: boolean): void {
   // Grava a cada resposta: se a página fechar, o que já foi respondido não se perde.
   stored = [...stored, result];
   saveStored(stored);
+  // Cópia em avaliacao.csv, na pasta TF Libras, com a versão do programa.
+  postJson("/v1/tf/avaliacao", {
+    participante: result.participant,
+    sessao: result.session.slice(0, 40),
+    frase: result.sentenceId,
+    tipo: result.category,
+    condicao: result.condition,
+    texto: result.text,
+    glosa: result.gloss,
+    resposta: result.answer,
+    sentido: result.outcome,
+    naturalidade: result.naturalness,
+    certeza: result.confidence,
+    repeticoes: result.replays,
+    comentario: result.comment,
+  }).catch(() => {
+    ui.stageNote.textContent = "Não consegui copiar para a pasta TF Libras. Baixe o CSV no fim.";
+  });
   renderStored();
   current++;
   void loadTrial();

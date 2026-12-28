@@ -18,10 +18,10 @@ export const SENSES: Readonly<Record<string, Senses>> = {
     FRUTA: "suco com frut chup pé doce madur sorvete",
   },
   LIGAR: {
-    TELEFONAR: "telefon client celular número para pra pro mim atend mãe pai central",
     LUZ: "luz luzes lâmpada refletor iluminação microfon câmer som equipamento computador",
     TV: "tv televis telão monitor projetor",
     CARRO: "carro motor moto gerador",
+    TELEFONAR: "telefon client celular número para pra pro atend mãe pai central",
   },
   DESLIGAR: {
     TELEFONE: "celular telefon ligaç",

@@ -6,7 +6,10 @@ import {
   numberSigns,
   parseGloss,
   type SignToken,
+  WH_SIGNS,
 } from "./gloss";
+import { moodOf } from "./mood";
+import { type ClipTempo, HAND_SPEED_LIMIT } from "./tempo";
 
 /** Dados de um sinal no manifest do pacote (tempos em segundos na velocidade 1). */
 export interface SignInfo {
@@ -24,6 +27,8 @@ export interface SignCatalog {
   info(name: string): SignInfo | undefined;
   /** Sinal cujo primeiro quadro é a pose de repouso. */
   readonly rest: string | null;
+  /** Ritmo de conversa do sinal, se o clipe já foi baixado (opcional). */
+  tempo?(name: string): ClipTempo | undefined;
 }
 
 export type UnitKind = "sign" | "letter" | "placeholder";
@@ -42,7 +47,18 @@ export interface SignUnit {
   repeat?: boolean;
 }
 
-export type ExpressionCueName = "browUp" | "browDown" | "surprised" | "intense";
+export type ExpressionCueName =
+  | "browUp"
+  | "browDown"
+  | "surprised"
+  | "intense"
+  /** Cantos da boca para baixo, da negação. */
+  | "mouthDown"
+  /** Lábios apertados, da intensidade. */
+  | "press"
+  /** Emoção da frase, só na boca. */
+  | "smile"
+  | "grave";
 
 export interface ExpressionCue {
   name: ExpressionCueName;
@@ -79,8 +95,17 @@ export interface Segment {
   to: number;
   /** Velocidade relativa do clipe (sinais intensos ficam mais lentos). */
   rate: number;
+  /** Ritmo de conversa do clipe; sem ele, o trecho toca por igual, em `rate`. */
+  tempo?: ClipTempo;
+  /** Quanto o trecho anda mais depressa que o ritmo de conversa. */
+  gain: number;
+  /** Quanto a transição aguenta de aceleração sem a mão passar do limite. */
+  blendLimit: number;
   /** Pausa parada no fim do trecho. */
   hold: number;
+  /** Quanto da chegada e da saída gravadas dá para usar na transição (s, já em `gain`). */
+  arrive: number;
+  leave: number;
   /** Momento em que termina o trecho principal (sem o retorno ao repouso). */
   strokeEndAt: number;
   end: number;
@@ -120,6 +145,8 @@ export interface TimelineOptions {
    * dicionário, mais lentas que a conversa. 0 mantém o ritmo original.
    */
   naturalStroke: number;
+  /** Usa o ritmo de conversa medido em cada clipe, quando houver. */
+  conversational: boolean;
   /** Aceleração máxima usada para chegar a `naturalStroke`. */
   maxNaturalRate: number;
   /** Duração-alvo dos sinais de apoio (apontar, possessivos), sempre rápidos na conversa. */
@@ -141,6 +168,7 @@ export const DEFAULT_TIMELINE_OPTIONS: TimelineOptions = {
   questionPitch: 0.09,
   whQuestionPitch: -0.06,
   naturalStroke: 0,
+  conversational: false,
   maxNaturalRate: 1.7,
   quickStroke: 0,
   edgeSeconds: 0,
@@ -149,11 +177,20 @@ export const DEFAULT_TIMELINE_OPTIONS: TimelineOptions = {
 /** Ajustes para fala ao vivo. */
 export const LIVE_TIMELINE_OPTIONS: Partial<TimelineOptions> = {
   naturalStroke: 0.8,
+  conversational: true,
   maxNaturalRate: 2.2,
-  quickStroke: 0.5,
-  edgeSeconds: 0.25,
-  sentencePause: 0.2,
+  quickStroke: 0.42,
+  maxBlend: 0.34,
+  // Sai do descanso devagar, como quem vai começar a falar.
+  firstBlend: 0.4,
+  edgeSeconds: 0.1,
+  sentencePause: 0.22,
 };
+
+/** Sinais de apoio não passam disto em relação ao próprio ritmo de conversa. */
+const MAX_QUICK_GAIN = 1.3;
+/** Comprimento do braço do modelo do programa (m): as distâncias do pacote são em braços. */
+const ARM_LENGTH = 0.5;
 
 const QUICK_SIGNS = new Set(
   (
@@ -161,6 +198,17 @@ const QUICK_SIGNS = new Set(
     "NOSSA SEU SUA DELE COM PARA_QUE PORQUE MAS E SE COMO TER"
   ).split(" "),
 );
+
+/**
+ * Expressões não manuais. Alcance e direção seguem o material Língua Brasileira de Sinais II
+ * (Letras-Libras, UFSC): pergunta aberta franze a testa e ergue de leve a cabeça; pergunta de
+ * sim ou não ergue a sobrancelha e abaixa de leve a cabeça; a negação abaixa os cantos da boca
+ * e as sobrancelhas em todo o trecho do verbo, e o balanço da cabeça é opcional. Os pesos são
+ * HIPÓTESE até pessoas surdas conferirem.
+ */
+const WH_BASE = 0.65;
+const NEGATION_PITCH = 0.05;
+const MOOD_WEIGHT = { smile: 0.55, grave: 0.35 } as const;
 
 /** Letras da datilologia que têm movimento (o trecho principal não pode ser cortado). */
 export const MOVING_LETTERS = new Set(["H", "J", "K", "X", "Z", "Ç"]);
@@ -331,7 +379,12 @@ export function buildTimeline(
     const first = i === 0;
     const last = i === units.length - 1;
     const clip = unit.clip ?? catalog.rest;
-    const info = clip ? catalog.info(clip) : undefined;
+    const measured = clip && o.conversational ? catalog.tempo?.(clip) : undefined;
+    const listed = clip ? catalog.info(clip) : undefined;
+    const info =
+      listed && measured
+        ? { ...listed, strokeStart: measured.stroke[0], strokeEnd: measured.stroke[1] }
+        : listed;
     let from = 0;
     let to = 0;
     let hold = 0;
@@ -353,13 +406,25 @@ export function buildTimeline(
       if (!last && next && next.sentence !== unit.sentence) hold = o.sentencePause;
     }
     let blend = o.firstBlend;
+    let blendLimit = o.conversational ? 1.25 : Number.POSITIVE_INFINITY;
     if (!first) {
       const prevInfo = prev?.clip ? catalog.info(prev.clip) : undefined;
-      const d = handDistance(prevInfo, info);
+      const before = prev?.clip && o.conversational ? catalog.tempo?.(prev.clip) : undefined;
+      const d =
+        before && measured
+          ? before.distanceTo(measured) / ARM_LENGTH
+          : handDistance(prevInfo, listed);
       blend =
         d === null
           ? o.maxBlend
           : Math.min(o.maxBlend, o.minBlend + ((o.maxBlend - o.minBlend) * d) / o.blendDistance);
+      // A mão que vira ou muda de forma sem sair do lugar também precisa de tempo.
+      if (before && measured) {
+        blend = Math.max(blend, Math.min(o.maxBlend, before.turnTo(measured)));
+      }
+      // Na transição a mão chega a 1,5 vez a velocidade média dela.
+      const peak = (1.5 * (d ?? 0.6) * ARM_LENGTH) / blend;
+      if (o.conversational) blendLimit = Math.max(1, HAND_SPEED_LIMIT / Math.max(peak, 1e-3));
     }
     const stroke = info ? info.strokeEnd - info.strokeStart : 0;
     const target =
@@ -368,9 +433,20 @@ export function buildTimeline(
       target > 0 && unit.kind === "sign"
         ? Math.min(o.maxNaturalRate, Math.max(1, stroke / target))
         : 1;
-    const rate = natural * (unit.token.intense && unit.kind === "sign" ? o.intenseRate : 1);
-    const play = (to - from) / rate;
+    const emphasis = unit.token.intense && unit.kind === "sign" ? o.intenseRate : 1;
+    const tempo = unit.kind === "sign" ? measured : undefined;
+    const spoken = tempo?.length(from, to) ?? 0;
+    const quick = o.quickStroke > 0 && QUICK_SIGNS.has(unit.label);
+    const gain =
+      emphasis * (quick ? Math.min(MAX_QUICK_GAIN, Math.max(1, spoken / o.quickStroke)) : 1);
+    const rate = tempo && spoken > 0 ? ((to - from) * gain) / spoken : natural * emphasis;
+    const play = tempo ? spoken / gain : (to - from) / rate;
     const strokeTo = info && last ? Math.min(to, info.strokeEnd) : to;
+    // O que o trecho já avançou para fora do principal não conta de novo.
+    const margin = (seconds: number, used: number) => Math.max(0, seconds - used) / gain;
+    const arrive = margin(measured?.arrive ?? 0, info ? info.strokeStart - from : 0);
+    const cut = !info || to < info.strokeEnd - 1e-6;
+    const leave = cut ? 0 : margin(measured?.leave ?? 0, to - info.strokeEnd);
     const segment: Segment = {
       unit,
       clip,
@@ -379,7 +455,12 @@ export function buildTimeline(
       from,
       to,
       rate,
+      tempo,
+      gain,
+      blendLimit,
       hold,
+      arrive,
+      leave,
       strokeEndAt:
         time + blend + (strokeTo - from) / rate + (unit.kind === "placeholder" ? hold : 0),
       end: time + blend + play + hold,
@@ -406,27 +487,66 @@ export function buildTimeline(
       head.push({ kind: "tilt", start, end, pitch: o.questionPitch });
     }
     if (sentence.type === "whQuestion") {
-      expressions.push({ name: "browDown", start, end, weight: 1 });
+      // A testa franze na frase toda e chega ao máximo no interrogativo, onde a marca se
+      // concentrou no estudo da Revista de Estudos da Linguagem (UFMG, v. 30, n. 1, 2022).
+      expressions.push({ name: "browDown", start, end, weight: WH_BASE });
+      for (const seg of own) {
+        if (!WH_SIGNS.has(seg.unit.token.base)) continue;
+        expressions.push({ name: "browDown", start: seg.start, end, weight: 1 });
+        break;
+      }
       head.push({ kind: "tilt", start, end, pitch: o.whQuestionPitch });
     }
     if (sentence.type === "exclamation") {
-      expressions.push({ name: "surprised", start, end, weight: 0.6 });
+      // Sobrancelha erguida e cabeça levemente para cima; olho arregalado seria susto.
+      expressions.push({ name: "browUp", start, end, weight: 0.55 });
+      head.push({ kind: "tilt", start, end, pitch: o.whQuestionPitch * 0.7 });
     }
+    if (sentence.condition) {
+      const inside = new Set(sentence.signs.slice(0, sentence.condition));
+      const last = own.filter((seg) => inside.has(seg.unit.token)).at(-1);
+      // Erguida só na condição: o resto da frase volta ao neutro.
+      if (last && sentence.type !== "question") {
+        expressions.push({ name: "browUp", start, end: last.end + 0.1, weight: 0.9 });
+      }
+    }
+    const mood = moodOf(sentence);
+    if (mood) expressions.push({ name: mood, start, end, weight: MOOD_WEIGHT[mood] });
   });
   // Negação e intensidade valem para o sinal (ou as letras/partes) do token.
-  for (const token of new Set(segments.map((seg) => seg.unit.token))) {
+  const tokens = [...new Set(segments.map((seg) => seg.unit.token))];
+  tokens.forEach((token, i) => {
     const own = segments.filter((seg) => seg.unit.token === token);
-    const firstSeg = own[0];
-    const lastSeg = own.at(-1);
-    if (!firstSeg || !lastSeg) continue;
-    const start = firstSeg.start + firstSeg.blend;
-    const end = lastSeg.strokeEndAt;
+    let firstSeg = own[0];
+    let lastSeg = own.at(-1);
+    if (!firstSeg || !lastSeg) return;
     if (token.negated) {
+      // O rosto nega o verbo inteiro, e não só o NÃO: antes dele ou, no fim da frase, depois.
+      const same = (other: SignToken | undefined) =>
+        segments.filter(
+          (seg) =>
+            other && seg.unit.token === other && seg.unit.sentence === firstSeg?.unit.sentence,
+        );
+      if (token.base === "NÃO" || !token.base.startsWith("NÃO_")) {
+        const next = same(tokens[i + 1]);
+        const previous = same(tokens[i - 1]);
+        if (next.length > 0) lastSeg = next.at(-1) ?? lastSeg;
+        else if (previous.length > 0) firstSeg = previous[0] ?? firstSeg;
+      }
+      const start = firstSeg.start + firstSeg.blend;
+      const end = lastSeg.strokeEndAt;
       head.push({ kind: "shake", start, end });
+      head.push({ kind: "tilt", start, end, pitch: NEGATION_PITCH });
       expressions.push({ name: "browDown", start, end, weight: 0.6 });
+      expressions.push({ name: "mouthDown", start, end, weight: 0.75 });
     }
-    if (token.intense) expressions.push({ name: "intense", start, end, weight: 0.5 });
-  }
+    if (token.intense) {
+      const start = firstSeg.start + firstSeg.blend;
+      const end = lastSeg.strokeEndAt;
+      expressions.push({ name: "intense", start, end, weight: 0.5 });
+      expressions.push({ name: "press", start, end, weight: 0.5 });
+    }
+  });
   return { segments, expressions, head, hand, duration: time };
 }
 

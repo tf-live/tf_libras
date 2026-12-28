@@ -34,6 +34,7 @@ Type: filesandordirs; Name: "{app}\modelos"
 Source: "..\build\dist\TF Libras\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Source: "..\build\programa\*"; Excludes: "sinais.zip"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Source: "..\build\programa\sinais.zip"; DestDir: "{app}"; Flags: nocompression ignoreversion
+Source: "..\VERSAO"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{autoprograms}\{#Nome}"; Filename: "{app}\TF Libras.exe"
 Name: "{autodesktop}\{#Nome}"; Filename: "{app}\TF Libras.exe"; Tasks: atalho

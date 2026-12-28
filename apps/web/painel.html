@@ -24,7 +24,10 @@ button.parar{background:var(--ar);border-color:var(--ar);color:#fff;font-weight:
 #historico li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--linha)}
 .glosa{color:var(--fraco);font-size:14px;overflow-wrap:anywhere}.glosa b{color:var(--acao);font-weight:600}
 #historico button{grid-row:1/3;grid-column:2;align-self:center;font-size:14px;padding:6px 10px}
-#previa{width:100%;aspect-ratio:3/4;border:1px solid var(--linha);border-radius:6px;background:#46545c}
+#previa{display:block;width:100%;aspect-ratio:1280/1080;border:1px solid var(--linha);border-radius:6px;background:#46545c}
+.par{display:grid;grid-template-columns:1fr 1fr;gap:8px}.marca{display:flex;gap:8px;align-items:center;margin:10px 0 0;color:var(--texto);font-size:15px}.marca input{width:auto}
+a.botao{display:inline-block;color:inherit;text-decoration:none;background:var(--placa);border:1px solid var(--linha);border-radius:6px;padding:9px 12px}a.botao:hover{border-color:var(--fraco)}a.botao:focus-visible{outline:2px solid var(--acao);outline-offset:2px}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:14px}dt{color:var(--fraco)}dd{margin:0}
 #aviso{color:#ffb4ab;min-height:1.4em;margin:0 0 12px}textarea{min-height:110px;font-family:Consolas,monospace;font-size:14px}
 details summary{cursor:pointer;padding:4px 0}details p{color:var(--fraco);font-size:14px;max-width:65ch}
 .dica{color:var(--fraco);font-size:14px;margin:6px 0 0}
@@ -33,12 +36,12 @@ details summary{cursor:pointer;padding:4px 0}details p{color:var(--fraco);font-s
 </head>
 <body>
 <header><h1>TF Libras</h1><span id="estado" role="status">Carregando…</span>
-<button id="esconder">Esconder avatar</button><button id="limpar">Limpar fila</button><button id="encerrar">Encerrar programa</button><button id="iniciar" class="principal" disabled>Iniciar</button></header>
+<button type="button" id="esconder">Esconder pessoa</button><button type="button" id="limpar">Limpar fila</button><button type="button" id="encerrar">Encerrar programa</button><button type="button" id="iniciar" class="principal" disabled>Iniciar</button></header>
 <main><div>
 <p id="aviso" role="alert"></p>
-<section><h2>Entrada de áudio</h2><div class="fila"><div class="cresce"><label for="dispositivo">Mesa de som, interface ou cabo virtual (VAC)</label><select id="dispositivo"><option value="">Entrada padrão do Windows</option></select></div><button id="listar">Listar entradas</button></div><div id="medidor" aria-hidden="true"><i></i></div></section>
+<section><h2>Entrada de áudio</h2><div class="fila"><div class="cresce"><label for="dispositivo">Mesa de som, interface ou cabo virtual (VAC)</label><select id="dispositivo"><option value="">Entrada padrão do Windows</option></select></div><button type="button" id="listar">Listar entradas</button></div><div id="medidor" aria-hidden="true"><i></i></div></section>
 <section><h2>Fala</h2><div id="parcial"></div><ul id="historico"></ul></section>
-<section><h2>Testar com texto</h2><form id="teste" class="fila"><input id="frase" class="cresce" aria-label="Frase para testar" placeholder="Digite uma frase em português" maxlength="1000" /><button>Sinalizar</button></form></section>
+<section><h2>Testar com texto</h2><form id="teste" class="fila"><input id="frase" class="cresce" aria-label="Frase para testar" placeholder="Digite uma frase em português" maxlength="1000" /><button type="submit">Sinalizar</button></form></section>
 <section><details><summary>Glossário do evento</summary>
 <p>Uma regra por linha, com = no meio. Vale na hora, sem reiniciar.</p>
 <label for="g-correcoes">Correções da fala (o que o programa ouve = o certo)</label><textarea id="g-correcoes" placeholder="ti efe eventos = TF Eventos"></textarea>
@@ -46,11 +49,18 @@ details summary{cursor:pointer;padding:4px 0}details p{color:var(--fraco);font-s
 <label for="g-nomes">Nomes de uma palavra (nome = sinal ou letras)</label><textarea id="g-nomes" placeholder="tiago = T I A G O"></textarea>
 <p><button id="salvar" type="button">Salvar glossário</button> <span id="salvo" role="status"></span></p></details></section>
 </div><aside>
-<section><h2>Prévia</h2><iframe id="previa" title="Prévia do avatar" src="about:blank"></iframe></section>
-<section><label for="avatar">Pessoa (arquivos .vrm da pasta avatares)</label><select id="avatar"><option value="">Avatar padrão</option></select></section>
+<section><h2>Prévia</h2><iframe id="previa" title="Prévia da janela de Libras" src="about:blank"></iframe></section>
+<section><h2>Janela de Libras</h2><div class="par">
+<div><label for="fundo">Fundo</label><select id="fundo"><option value="#c3d9e8">Azul-claro</option><option value="#d9dcdf">Cinza-claro</option><option value="">Transparente</option></select></div>
+<div><label for="roupa">Camisa</label><select id="roupa"><option value="#2b2a2c">Preta</option><option value="#1f2a44">Azul-marinho</option><option value="#3b3f45">Cinza-escuro</option><option value="#1f3a33">Verde-escuro</option></select></div></div>
+<label class="marca"><input type="checkbox" id="aviso-automatica" /> Aviso “Tradução automática”</label>
+<label class="marca"><input type="checkbox" id="quadros" /> 60 quadros por segundo</label>
+<p class="dica">No ar, em Full HD, use pelo menos 640 × 540. Não cubra a janela com legenda nem GC.</p></section>
+<section><label for="avatar">Pessoa (arquivos .vrm da pasta avatares)</label><select id="avatar"><option value="">Pessoa do programa</option></select></section>
 <section><label for="velocidade">Velocidade: <span id="v">1,0</span>x</label><input id="velocidade" type="range" min="0.6" max="1.6" step="0.1" value="1" /></section>
-<section><h2>Na rede (OMT)</h2><p id="rede" role="status">Verificando…</p><p class="dica"><label><input type="checkbox" id="rede-ligada" style="width:auto" /> Enviar o avatar pela rede</label></p><p class="dica">No vMix 29 ou mais novo: Add Input, NDI / OMT, TF Libras. Vale para qualquer PC da rede.</p></section>
-<section><h2>Navegador no vMix</h2><label for="endereco">Add Input, Web Browser, 720 × 960</label><div class="fila"><input id="endereco" readonly class="cresce" /><button id="copiar">Copiar</button></div><p class="dica"><label><input type="checkbox" id="legenda" style="width:auto" /> Mostrar a frase embaixo</label></p></section>
+<section><h2>Na rede (OMT)</h2><p id="rede" role="status">Verificando…</p><label class="marca"><input type="checkbox" id="rede-ligada" /> Enviar pela rede</label><p class="dica">No vMix 29 ou mais novo: Add Input, NDI / OMT, TF Libras. Vale para qualquer PC da rede.</p></section>
+<section><h2>Navegador no vMix</h2><label for="endereco">Add Input, Web Browser, 1280 × 1080</label><div class="fila"><input id="endereco" readonly class="cresce" /><button type="button" id="copiar">Copiar</button></div><label class="marca"><input type="checkbox" id="legenda" /> Mostrar a frase embaixo</label></section>
+<section><h2>Sinais</h2><dl id="sinais"></dl><p class="dica">Situação: rascunho. Nenhuma pessoa surda conferiu a tradução ainda. Deixe o aviso ligado e, em evento de cliente, use intérprete humano.</p><p><a class="botao" href="/avaliacao.html" target="_blank" rel="noopener">Teste com pessoas surdas</a></p></section>
 </aside></main>
 <script type="module" src="/src/painel.ts"></script>
 </body></html>

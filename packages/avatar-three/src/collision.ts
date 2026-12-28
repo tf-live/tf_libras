@@ -687,6 +687,38 @@ export function resolveCollisions(
   return report;
 }
 
+/** Em quanto tempo a mão acompanha uma mudança na correção (s), e a que velocidade (m/s). */
+const STEADY_SECONDS = 0.045;
+const STEADY_SPEED = 1.3;
+
+/**
+ * A correção de colisões olha um quadro de cada vez. Quando a mão cruza o antebraço do outro
+ * lado, a saída mais curta passa de baixo para cima de repente, e a mão pulava uns 10 cm de
+ * um quadro para o outro. Aqui a correção anda aos poucos de uma saída para a outra.
+ */
+export class SteadyHands {
+  readonly #shift: Record<HandSide, Vector3> = { left: new Vector3(), right: new Vector3() };
+
+  /** Onde os punhos estão antes da correção. */
+  before(bone: BoneLookup): Record<HandSide, Vector3 | null> {
+    return { left: worldOf(bone, "leftHand"), right: worldOf(bone, "rightHand") };
+  }
+
+  apply(bone: BoneLookup, before: Record<HandSide, Vector3 | null>, dt: number): void {
+    const follow = 1 - Math.exp(-dt / STEADY_SECONDS);
+    for (const side of SIDES) {
+      const from = before[side];
+      const now = worldOf(bone, `${side}Hand`);
+      if (!from || !now) continue;
+      const wanted = now.sub(from);
+      const shift = this.#shift[side];
+      const step = wanted.clone().sub(shift).multiplyScalar(follow);
+      shift.add(step.clampLength(0, STEADY_SPEED * dt));
+      if (shift.distanceTo(wanted) > 5e-4) solveArm(bone, side, from.clone().add(shift));
+    }
+  }
+}
+
 /**
  * Giro máximo do cotovelo (rad). Mais que isso, o cotovelo sobe até a altura do ombro e
  * a pose fica estranha; a manga encostada no peito, da mesma cor da camisa, quase não

@@ -28,8 +28,15 @@ mf,mc=mask(foto),mask(careca); eye=lambda L:(L[468]+L[473])/2
 angs=np.radians(np.linspace(14,166,17)); cp=eye(LP)-[0,70]; ck=eye(LA)-[0,70*esc]
 sp=np.array([raio(mf,cp,t) for t in angs]); sa=np.array([raio(mc,ck,t) for t in angs])
 # ---- orelhas e pescoço, marcados à mão
-ep=np.array([[78,500],[57,570],[75,670],[118,752],[790,495],[806,560],[790,660],[752,748],[177,960],[177,1040],[703,960],[703,1040]],float)
-ea=np.array([[132,628],[124,665],[137,740],[168,822],[738,628],[748,665],[735,740],[704,822],[236,1010],[236,1080],[630,1010],[630,1080]],float)
+ep=np.array([[177,960],[177,1040],[703,960],[703,1040]],float)
+ea=np.array([[236,1010],[236,1080],[630,1010],[630,1080]],float)
+# orelhas: o contorno inteiro, da raiz de cima até a de baixo (com poucos pontos ela ficava pontuda)
+def contorno(m,de,ate,n):
+  c=max(cv2.findContours(m,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE)[0],key=len)[:,0].astype(float); i,k=[np.argmin(np.linalg.norm(c-p_,axis=1)) for p_ in(de,ate)]; N=len(c); fora=np.sign(de[0]-W/2)
+  r=[np.array([c[(i+s_*t)%N] for t in range((s_*(k-i))%N+1)]) for s_ in(1,-1)]; r=min(r,key=len); d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(r,axis=0),axis=1))]; t=np.linspace(0,d[-1],n); return np.stack([np.interp(t,d,r[:,a_]) for a_ in(0,1)],1)
+fino=lambda im:cv2.morphologyEx((np.abs(im.astype(float)-im[5:60,5:60].reshape(-1,3).mean(0)).max(2)>30).astype('u1'),cv2.MORPH_CLOSE,np.ones((5,5)))
+of_,ob_=fino(foto),fino(careca); O=[(contorno(of_,(97,497),(130,760),13),contorno(ob_,(165,637),(190,825),13)),(contorno(of_,(764,492),(738,755),13),contorno(ob_,(705,637),(680,825),13))]
+ep=np.vstack([ep]+[a_ for a_,_ in O]); ea=np.vstack([ea]+[b_ for _,b_ in O])
 oval=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109]
 use=[i for i in range(468)]
 S=np.vstack([LA[use],sa,ea]); D=np.vstack([F(LP[use]),F(sp),F(ep)])
@@ -67,7 +74,7 @@ def raster(size,tri2,attrs):
     val=l0[...,None]*A[0]+l1[...,None]*A[1]+l2[...,None]*A[2]; z=val[...,2]; sub=slice(y0,y1+1),slice(x0,x1+1); k&=z>zb[sub]
     out[sub][k]=val[k]; zb[sub][k]=z[k]; hit[sub]|=k
   return out,hit,zb
-T=4096; p,v0,v,f=data[0]; n=data['n']; uv=g.acc(p['attributes']['TEXCOORD_0']); head=(v[f][:,:,1].min(1)>1.44); fh=f[head]
+T=4096; p,v0,v,f=data[0]; n=data['n']; uv=g.acc(p['attributes']['TEXCOORD_0']); head=(v[f][:,:,1].min(1)>1.33)&(np.abs(v[f][:,:,0]).max(1)<.17); fh=f[head]
 raster.eps=.02
 AT=np.concatenate([v,n],1).astype('f4'); tex,hit,_=raster((T,T),uv[fh]*T,AT[fh])
 pf=np.stack([v[:,0]/PX+W/2,(CY-v[:,1])/PX+H/2],1); raster.eps=0

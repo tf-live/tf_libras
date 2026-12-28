@@ -8,7 +8,23 @@ export interface Control {
   limpar: number;
   reiniciar: number;
 }
-export type ControlState = Control & { glossario: number };
+/** Aparência da janela de Libras, escolhida no painel. */
+export interface WindowLook {
+  /** Cor do fundo, ou vazio para transparente. */
+  fundo: string;
+  roupa: string;
+  aviso: boolean;
+  quadros: number;
+}
+export type ControlState = Control & {
+  glossario: number;
+  janela: WindowLook;
+  /** Quadros por segundo da saída de rede e se dá para desenhar com nitidez máxima. */
+  ritmo: number;
+  nitido: boolean;
+};
+
+export const NOTICE = "Tradução automática";
 
 export async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(path, { cache: "no-store" });

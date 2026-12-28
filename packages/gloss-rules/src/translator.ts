@@ -1,4 +1,5 @@
 import type { GlossResult, GlossTranslator } from "@autolibras/core";
+import { agree } from "./agreement";
 import {
   COPULA,
   DESTINATION_WORDS,
@@ -154,6 +155,7 @@ const SUBJUNCTIVE = new Map(
     dar: "deem der derem",
     ler: "leia leiam",
     seguir: "siga sigam",
+    reunir: "reúne reúnem reúno reúna reúnam",
     haver: "houver",
   }).flatMap(([lemma, forms]) => forms.split(" ").map((form) => [form, lemma] as const)),
 );
@@ -166,6 +168,65 @@ const TER_FORMS = new Set(
 /** "tem sentido", "tem cuidado": substantivos com cara de particípio. */
 const NOT_PERFECT = new Set(
   "sentido cuidado resultado estado mercado partido pedido lado".split(" "),
+);
+
+/** Palavras de ligação que podem abrir a frase antes de "se" ou "quando". */
+const LEADS = new Set(["e", "mas", "então", "aí", "porém", "agora"]);
+
+/** Depois de "se", estas formas ainda são condição ("se tem dúvida, pergunte"). */
+const CONDITION_FORMS = new Set(
+  "tem têm tinha há houve é está estão era estava quer querem precisa precisam pode podem dá der".split(
+    " ",
+  ),
+);
+
+/** "Se inscreve no canal": "se" faz parte do verbo, e não é condição. */
+function isReflexive(next: string, vocabulary?: Vocabulary): boolean {
+  if (CONDITION_FORMS.has(next) || SUBJUNCTIVE.has(next)) return false;
+  const verb = findVerb(next, vocabulary);
+  return verb?.kind === "finite" && verb.lemma !== next && !/r(?:em|mos)?$/.test(next);
+}
+
+/**
+ * Onde a condição acaba: na vírgula, no sujeito da outra oração ("se quiser usar o microfone,
+ * eu passo") ou, sem nenhum dos dois, depois do verbo. Devolve o índice da palavra ou, no
+ * último caso, menos o número de verbos que ainda fazem parte dela.
+ */
+function endOfCondition(
+  tokens: Token[],
+  start: number,
+  breakBefore: (index: number) => boolean,
+  vocabulary?: Vocabulary,
+): number {
+  const comma = tokens.findIndex((_, i) => i > start && breakBefore(i));
+  if (comma > 0) return comma;
+  const verb = tokens.findIndex(
+    ({ word }, i) =>
+      i > start && (SUBJUNCTIVE.has(word) || findVerb(word, vocabulary) !== undefined),
+  );
+  if (verb < 0) return -1;
+  const subject = tokens.findIndex(
+    ({ word }, i) => i > verb && (word === "eu" || SUBJECT_PRONOUNS.has(word)),
+  );
+  if (subject > 0) return subject;
+  const intransitive = /^(?:chov|acab|termin|começ|cheg|ca[ií]|falh|trav|quebr|volt|sa[ií])/;
+  const article = /^(?:o|a|os|as)$/.test(tokens[verb + 1]?.word ?? "");
+  // "se chover a festa cancela": o que vem depois de "chover" já é a outra oração.
+  if (article && intransitive.test(tokens[verb]?.word ?? "")) return verb + 1;
+  // "se precisar de ajuda chame a equipe": a outra oração começa no próximo verbo conjugado.
+  const other = tokens.findIndex(({ word, gloss }, i) => {
+    if (i <= verb + 1 || gloss || /^(?:de|com|sem)$/.test(tokens[i - 1]?.word ?? "")) return false;
+    const found = findVerb(word, vocabulary);
+    return found !== undefined && found.lemma !== word;
+  });
+  if (other > 0) return other;
+  const modal = /^(?:qui[sz]er|puder|precisar|poder|querer|for)/.test(tokens[verb]?.word ?? "");
+  return modal && isInfinitive(tokens[verb + 1]?.word ?? "") ? -2 : -1;
+}
+
+/** Depois de "fica", indicam lugar. */
+const PLACE_AFTER = new Set(
+  "em no na nos nas num numa ao à aqui ali lá perto longe atrás embaixo dentro fora".split(" "),
 );
 
 const TIME_FIRST = new Set(["ONTEM", "HOJE", "AMANHÃ", "ANTEONTEM"]);
@@ -241,7 +302,13 @@ function glossVerb(
   index: number,
   word: string,
   vocabulary?: Vocabulary,
+  pro = false,
 ): string | undefined {
+  // "o sinal nos ajudou": aqui "nos" é pronome, e não em + os.
+  if (pro && tokens[index - 1]?.word === "nos" && !word.endsWith("s")) {
+    const verb = lookupVerb(word, { includeNouns: true });
+    if (verb?.kind === "finite") return verb.lemma;
+  }
   const subject = previousWord(tokens, index, SKIP_BEFORE_VERB);
   if (subject !== undefined && SUBJECT_PRONOUNS.has(subject)) {
     const forced = lookupVerb(word, { includeNouns: true }) ?? findVerb(word, vocabulary);
@@ -249,6 +316,9 @@ function glossVerb(
   }
   const verb = findVerb(word, vocabulary, singular);
   if (!verb) return undefined;
+  // "precisar de ajuda": depois de "de", só o infinitivo é verbo.
+  const noun = /^(?:de|com|sem)$/.test(tokens[index - 1]?.word ?? "") && verb.lemma !== word;
+  if (pro && noun && vocabulary?.has(toSign(word))) return undefined;
   if (verb.kind === "1sg") {
     // Com "eu" antes ou no início da frase, já que o sujeito costuma ser omitido ("Moro em...").
     const previous = previousWord(tokens, index, SKIP_BEFORE_VERB);
@@ -280,6 +350,21 @@ interface Sign {
 }
 
 /**
+ * Fim da condição ("se chover," / "quando terminar,"). Em Libras a sobrancelha fica erguida
+ * só nesse pedaço, e o avatar precisa saber onde ele acaba.
+ */
+const CONDITION = "[CONDIÇÃO]";
+
+/** Perguntas em que o interrogativo pode ir para o fim ("VOCÊ MORAR ONDE"). */
+const FINAL_QUESTION = new Set(["ONDE", "O_QUE", "QUANDO", "QUANTO", "QUANTO&VALOR", "QUAL"]);
+/** Em português o sujeito vem depois destes verbos ("quando começa a palestra?"). */
+const SUBJECT_AFTER = new Set(
+  "COMEÇAR TERMINAR ACABAR ACABAR&TERMINAR CUSTAR FICAR CHEGAR SAIR ABRIR FECHAR FUNCIONAR".split(
+    " ",
+  ),
+);
+
+/**
  * Monta a glosa de uma frase. Trata a negação como o VLibras: unida ao verbo
  * seguinte (NÃO_GOSTAR) ou depois de um predicado não verbal (LONGE NÃO). Trata
  * "muito" como intensidade: no verbo anterior (TRABALHAR(+)) ou na próxima
@@ -289,6 +374,14 @@ class GlossBuilder {
   readonly #signs: Sign[] = [];
   #negate = false;
   #intensify = false;
+  /** Quantos verbos faltam para a condição acabar (0 quando não há o que marcar). */
+  #condition = 0;
+  /** Dicionário do TF Libras: a negação só se junta ao verbo quando existe esse sinal. */
+  readonly #has: ((sign: string) => boolean) | undefined;
+
+  constructor(has?: (sign: string) => boolean) {
+    this.#has = has;
+  }
 
   /** Sentido do último sinal: `LEVANTAR&MÃO` → `MÃO`. */
   get lastSense(): string | undefined {
@@ -297,6 +390,25 @@ class GlossBuilder {
 
   negate(): void {
     this.#negate = true;
+  }
+
+  /** Tira o pronome que acabou de entrar: ele já está dentro do verbo direcional. */
+  dropLast(gloss: string): void {
+    if (this.#signs.at(-1)?.gloss === gloss) this.#signs.pop();
+  }
+
+  /** A frase começa com uma condição que vai até o verbo de número `verbs`. */
+  startCondition(verbs: number): void {
+    this.#condition = Math.max(0, verbs);
+  }
+
+  #countVerb(): void {
+    if (this.#condition > 0 && --this.#condition === 0) this.endCondition();
+  }
+
+  endCondition(): void {
+    this.#condition = 0;
+    if (this.#signs.length > 0) this.#signs.push({ gloss: CONDITION, verb: false });
   }
 
   /** `nextIsContent`: a próxima palavra tem sinal próprio e pode receber a intensidade. */
@@ -311,11 +423,34 @@ class GlossBuilder {
     this.#intensify = false;
     if (!this.#negate) {
       this.#signs.push({ gloss: sign, verb });
+      if (verb) this.#countVerb();
       return;
     }
     this.#negate = false;
-    if (verb) this.#signs.push({ gloss: `NÃO_${sign}`, verb });
+    const joined = `NÃO_${sign}`;
+    // Sem o sinal composto, a negação ficaria só no balanço da cabeça: o NÃO entra inteiro.
+    if (verb && this.#has && !this.#has(joined.split("&")[0]?.replace("(+)", "") ?? joined)) {
+      this.#signs.push({ gloss: "NÃO", verb: false }, { gloss: sign, verb });
+    } else if (verb) this.#signs.push({ gloss: joined, verb });
     else this.#signs.push({ gloss: sign, verb }, { gloss: "NÃO", verb: false });
+    if (verb) this.#countVerb();
+  }
+
+  /**
+   * O interrogativo vai para o fim. As duas posições existem em Libras (Língua Brasileira de
+   * Sinais II, Letras-Libras da UFSC); a final é a que aparece nas narrativas analisadas por
+   * Figueiredo e Lourenço (2019), "ACONTECER O-QUE". Só em pergunta curta, de uma oração.
+   */
+  questionLast(): void {
+    const [first, ...rest] = this.#signs;
+    if (!first || !FINAL_QUESTION.has(first.gloss)) return;
+    if (rest.length === 0 || rest.length > 4) return;
+    const verbs = rest.filter((sign) => sign.verb).length;
+    if (verbs > 1) return;
+    // "qual câmera você quer": QUAL acompanha o nome.
+    if (first.gloss === "QUAL" && verbs > 0) return;
+    if (rest[0]?.verb && SUBJECT_AFTER.has(rest[0].gloss)) rest.push(rest.shift() as Sign);
+    this.#signs.splice(0, this.#signs.length, ...rest, first);
   }
 
   /** Em Libras, o tempo costuma abrir a frase: situa a ação antes de contá-la. */
@@ -329,6 +464,7 @@ class GlossBuilder {
   finish(marker: string | undefined): string {
     if (this.#intensify) this.#signs.push({ gloss: "MUITO", verb: false });
     if (this.#negate) this.#signs.push({ gloss: "NÃO", verb: false });
+    if (this.#signs.at(-1)?.gloss === CONDITION) this.#signs.pop();
     const glosses = this.#signs.map((sign) => sign.gloss);
     if (glosses.length > 0 && marker) glosses.push(marker);
     return glosses.join(" ");
@@ -369,12 +505,26 @@ function glossSentence(sentence: string, vocabulary?: Vocabulary, pro?: GlossCon
   const words = trimmed.toLocaleLowerCase("pt-BR").match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu);
   if (!words) return "";
   const tokens = mergePhrases(words, vocabulary, pro);
-  const output = new GlossBuilder();
+  const output = new GlossBuilder(pro && vocabulary ? (sign) => vocabulary.has(sign) : undefined);
   // Forma original, com maiúsculas: nomes próprios no meio da frase.
   const cased = pro ? (trimmed.match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu) ?? []) : [];
   const starts: number[] = [];
-  tokens.reduce((at, token) => (starts.push(at), at + token.word.split(" ").length), 0);
+  let position = 0;
+  for (const token of tokens) {
+    starts.push(position);
+    position += token.word.split(" ").length;
+  }
   const has = (sign: string) => vocabulary?.has(sign) ?? false;
+  /** Palavras que vêm logo depois de uma vírgula. */
+  const breaks = new Set<number>();
+  if (pro) {
+    let at = 0;
+    for (const piece of trimmed.match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*|[,;:]/gu) ?? []) {
+      if (/^[,;:]$/.test(piece)) breaks.add(at);
+      else at++;
+    }
+  }
+  const breakBefore = (i: number) => breaks.has(starts[i] ?? -1);
   const sense = (sign: string, i: number) => {
     if (!pro) return sign;
     const at = starts[i] ?? 0;
@@ -388,10 +538,35 @@ function glossSentence(sentence: string, vocabulary?: Vocabulary, pro?: GlossCon
     return onlyVariant(sign, vocabulary, capital) ?? chosen;
   };
 
+  /** Palavras que já entraram junto com um verbo direcional. */
+  const used = new Set<number>();
+  const pushVerb = (sign: string, i: number) => {
+    const deal =
+      pro && vocabulary ? agree({ tokens, index: i, sign, vocabulary, breakBefore }) : undefined;
+    if (deal?.subject) output.dropLast(deal.subject);
+    output.push(deal?.gloss ?? sense(sign, i), true);
+    if (deal?.after) output.push(deal.after);
+    for (const k of deal?.skip ?? []) used.add(k);
+  };
+  const first = tokens[0]?.word;
+  // "E se", "mas quando": a ligação vem antes da condição.
+  const start = tokens.findIndex(({ word }) => !LEADS.has(word));
+  const opening = tokens[start]?.word ?? "";
+  const conditional =
+    pro !== undefined &&
+    marker !== "[INTERROGAÇÃO]" &&
+    (opening === "quando" ||
+      opening === "caso" ||
+      (opening === "se" && !isReflexive(tokens[start + 1]?.word ?? "", vocabulary)));
+  const conditionEnd = conditional ? endOfCondition(tokens, start, breakBefore, vocabulary) : 0;
+  if (conditional) output.startCondition(-conditionEnd);
+
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i] as Token;
     const { word } = token;
     const next = tokens[i + 1]?.word;
+    if (conditionEnd > 0 && i === conditionEnd) output.endCondition();
+    if (used.has(i)) continue;
 
     if (pro && !token.gloss) {
       const at = starts[i] ?? 0;
@@ -405,11 +580,15 @@ function glossSentence(sentence: string, vocabulary?: Vocabulary, pro?: GlossCon
         output.push([...toSign(word)].join(" "));
         continue;
       }
+      if ((word === "todos" || word === "todas") && has("TODOS")) {
+        output.push("TODOS");
+        continue;
+      }
       if (word === "porcento") {
         output.push("%");
         continue;
       }
-      if (word === "se" && i === 0 && marker !== "[INTERROGAÇÃO]") {
+      if (conditional && i === start && word !== "quando") {
         output.push("SE");
         continue;
       }
@@ -478,26 +657,38 @@ function glossSentence(sentence: string, vocabulary?: Vocabulary, pro?: GlossCon
       continue;
     }
     if (COPULA.has(word)) continue;
+    // "o banheiro fica no segundo andar": é só onde está, e Libras não usa verbo de ligação.
+    // "ele fica em casa" é permanecer, e o verbo continua.
+    if (
+      pro &&
+      (word === "fica" || word === "ficam") &&
+      i > 0 &&
+      !SUBJECT_PRONOUNS.has(tokens[i - 1]?.word ?? "") &&
+      (PLACE_AFTER.has(next ?? "") || first === "onde")
+    ) {
+      continue;
+    }
     if (IR_AUXILIARY.has(word)) {
       if (pro && (next === "ser" || next === "estar")) continue;
       // "vou estudar" → ESTUDAR (o futuro fica nos advérbios de tempo, como no VLibras);
       // "vamos comemorar" é um convite: VAMOS.
-      if (word === "vamos" && next && isInfinitive(next)) output.push("VAMOS");
-      else if (!(next && isInfinitive(next))) output.push("IR", true);
+      const main = pro && CLITICS.has(next ?? "") ? tokens[i + 2]?.word : next;
+      if (word === "vamos" && main && isInfinitive(main)) output.push("VAMOS");
+      else if (!(main && isInfinitive(main))) output.push("IR", true);
       continue;
     }
 
     // "por participarem", "para ouvirmos": infinitivo pessoal.
     const irregular = pro ? SUBJUNCTIVE.get(word) : undefined;
     if (irregular) {
-      output.push(sense(toSign(irregular === "haver" ? "ter" : irregular), i), true);
+      pushVerb(toSign(irregular === "haver" ? "ter" : irregular), i);
       continue;
     }
     // O objeto já está dentro do sinal (ABRIR&PORTA): não se repete.
     if (pro && output.lastSense === toSign(word)) continue;
     const personal = pro ? /^(.+[aei]r)(?:em|mos)$/u.exec(word)?.[1] : undefined;
     if (personal && lookupVerb(personal)?.lemma === personal) {
-      output.push(sense(toSign(personal), i), true);
+      pushVerb(toSign(personal), i);
       continue;
     }
     // Nome próprio não perde o "s" ("Marcos").
@@ -506,13 +697,14 @@ function glossSentence(sentence: string, vocabulary?: Vocabulary, pro?: GlossCon
       (starts[i] ?? 0) > 0 &&
       /^\p{Lu}\p{Ll}/u.test(cased[starts[i] ?? 0] ?? "") &&
       !has(toSign(word)) &&
-      !has(toSign(singular(word)))
+      // "Marcos" não é o plural de "marco": no meio da frase, a maiúscula diz que é nome.
+      (word.endsWith("s") || !has(toSign(singular(word))))
     ) {
       output.push(sense(toSign(word), i));
       continue;
     }
 
-    const lemma = glossVerb(tokens, i, word, vocabulary);
+    const lemma = glossVerb(tokens, i, word, vocabulary, pro !== undefined);
     const previous = tokens[i - 1]?.word ?? "";
     const adjective = COPULA.has(previous) || previous === "muito" || previous === "mais";
     const base = lemma ?? nounForm(word, vocabulary, adjective);
@@ -520,13 +712,15 @@ function glossSentence(sentence: string, vocabulary?: Vocabulary, pro?: GlossCon
     let sign = toSign(base.replaceAll("-", "_"));
     if (pro && !has(sign)) {
       const other = PRO_SYNONYMS[sign] ?? pro.synonyms?.[sign];
-      if (other && other.split(" ").every((o) => has(o))) sign = other;
+      if (other?.split(" ").every((o) => has(o))) sign = other;
       else if (/^[A-ZÇ]{2,5}$/.test(cased[starts[i] ?? 0] ?? "")) sign = [...sign].join(" ");
     }
-    output.push(sense(sign, i), lemma !== undefined);
+    if (lemma !== undefined) pushVerb(sign, i);
+    else output.push(sense(sign, i));
   }
 
-  if (pro && marker !== "[INTERROGAÇÃO]") output.timeFirst();
+  if (pro && marker === "[INTERROGAÇÃO]") output.questionLast();
+  else if (pro) output.timeFirst();
   pro?.discourse?.remember(words.filter((word) => !DROPPED.has(word) && !COPULA.has(word)));
   return output.finish(marker);
 }

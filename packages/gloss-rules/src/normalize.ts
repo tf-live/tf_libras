@@ -160,7 +160,50 @@ const COLLOQUIAL: ReadonlyArray<readonly [RegExp, string]> = [
     "teve ",
   ],
   [/(?<!\p{L})se não foss(?:e|em)(?!\p{L})/giu, "sem"],
+  // Dizer o nome não é chamar alguém.
+  [/(?<!\p{L})(?:eu\s+)?me chamo(?!\p{L})/giu, "meu nome é"],
+  [
+    /(?<!\p{L})como (?:é que )?(?:você|o senhor|a senhora) se chama(?!\p{L})/giu,
+    "qual é o seu nome",
+  ],
+  // "mandar" é dar ordem; mandar um vídeo é enviar.
+  [
+    /(?<!\p{L})mand(ar|a|e|o|ou|ei|em|am|aram|amos|ando|ado)(?=\s+(?:o|a|os|as|um|uma|uns|umas|esse|essa|este|esta|seu|sua|meu|minha)?\s*(?:vídeo|foto|arquivo|mensagem|documento|link|e-mail|email|dinheiro|áudio|convite|material|apresentação|slide|currículo|proposta|orçamento)s?(?!\p{L}))/giu,
+    "envi$1",
+  ],
 ];
+
+/** Formas que só aparecem depois de "se" e "quando" com sentido de condição. */
+const FUTURE =
+  "houver|tiver|tiverem|tivermos|for|forem|puder|puderem|pudermos|quiser|quiserem|quisermos|" +
+  "estiver|estiverem|fizer|fizerem|vier|vierem|der|derem|precisar|precisarem|precisarmos|chover|" +
+  "acontecer|faltar|quebrar|cair|terminar|terminarem|acabar|acabarem|chegar|chegarem|começar|" +
+  "começarem|sair|saírem|voltar|voltarem|ligar|desligar|travar|falhar";
+const CONDITION_LAST = new RegExp(
+  `^([^,;:?]{4,80}?)\\s+((?:se|quando)\\s+(?:(?:você|vocês|ele|ela|eles|elas|alguém|todos|todas|tudo|todo mundo|(?:o|a|os|as|algum|alguma)\\s+\\p{L}+)\\s+)?(?:não\\s+)?(?:${FUTURE})(?:\\s+[^,;:?]*?)?)([.!])$`,
+  "iu",
+);
+
+/**
+ * "Me avise quando terminar" → "quando terminar, me avise": a condição vem antes. É a ordem
+ * dos exemplos de condicional em Libras de Figueiredo e Lourenço (2019), e assim a sobrancelha
+ * marca o pedaço certo.
+ */
+function conditionFirst(sentence: string): string {
+  const found = CONDITION_LAST.exec(sentence.trim());
+  if (!found) return sentence;
+  const [, main = "", condition = "", end = "."] = found;
+  // "não sei se", "ver se", "saber quando": aí é pergunta indireta, e não condição.
+  if (
+    /(?:^|\s)(?:se|quando|que|sei|sabe|sabem|sabemos|saber|ver|veja|vejam|perguntar?|pergunte|perguntou|dizer|diga)$/iu.test(
+      main,
+    )
+  ) {
+    return sentence;
+  }
+  const start = /^\p{Lu}\p{Ll}*(?=\s)/u.exec(main)?.[0] ?? "";
+  return ` ${condition}, ${start.toLocaleLowerCase("pt-BR")}${main.slice(start.length)}${end}`;
+}
 
 function colloquial(input: string): string {
   let text = input;
@@ -168,8 +211,33 @@ function colloquial(input: string): string {
   return text;
 }
 
+/** Abreviações: o ponto delas não pode virar fim de frase. */
+const ABBREVIATIONS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/(?<!\p{L})dr\./giu, "doutor"],
+  [/(?<!\p{L})dra\./giu, "doutora"],
+  [/(?<!\p{L})srs?\./giu, "senhor"],
+  [/(?<!\p{L})sras?\./giu, "senhora"],
+  [/(?<!\p{L})prof\./giu, "professor"],
+  [/(?<!\p{L})profa\./giu, "professora"],
+  [/(?<!\p{L})eng\./giu, "engenheiro"],
+  [/(?<!\p{L})av\./giu, "avenida"],
+  [/(?<!\p{L})tel\./giu, "telefone"],
+  [/(?<!\p{L})etc\./giu, "etc"],
+];
+
 export function normalizeSpeech(input: string): string {
   let text = input.normalize("NFC");
+  for (const [pattern, to] of ABBREVIATIONS) text = text.replace(pattern, to);
+  // "ajude-me" → "me ajude".
+  text = text.replace(
+    /(?<![\p{L}-])(\p{L}+)-(me|te|nos|lhe|lhes)(?![\p{L}-])/giu,
+    (_, verb: string, who: string) => `${who.toLowerCase()} ${verb.toLowerCase()}`,
+  );
+  // Preço antes dos números por extenso, senão a vírgula separa os centavos.
+  text = text.replace(/R\$\s*([\d.]+)(?:,(\d{2}))?/g, (_, r: string, c?: string) => {
+    const whole = r.replaceAll(".", "");
+    return c && c !== "00" ? `${whole} reais e ${Number(c)} centavos` : `${whole} reais`;
+  });
   text = colloquial(text);
   text = text.replace(FILLERS, "$1");
   text = text.replace(/^\s*(?:então|bom|olha|bem|aí|daí)\s*,/iu, "");
@@ -195,6 +263,7 @@ export function normalizeSpeech(input: string): string {
   text = text.replace(/\s*%/g, " porcento");
   text = text.replace(/(?<!\p{L})[àa]s (\d{1,2})(?! ?(?:horas?\b|\d))/giu, "às $1 horas");
   text = text.replace(/(?<!\p{L})[àa] uma hora(?!\p{L})/giu, () => "1 horas");
+  text = text.replace(/[^.!?]+[.!?]*/g, conditionFirst);
   return text
     .replace(/(?:\s*,)+/g, ",")
     .replace(/^[\s,]+/, "")

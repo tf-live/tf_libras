@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AutoLibras · teste de compreensão</title>
+    <title>TF Libras · teste com pessoas surdas</title>
     <link rel="icon" href="data:," />
     <style>
       :root {
@@ -155,7 +155,7 @@
       }
       #stage {
         position: relative;
-        aspect-ratio: 4 / 3;
+        aspect-ratio: 1280 / 1080;
         border-radius: 12px;
         background: var(--surface-2);
         overflow: hidden;
@@ -197,11 +197,12 @@
   </head>
   <body>
     <main>
-      <h1>Teste de compreensão do avatar</h1>
+      <h1>Teste com pessoas surdas</h1>
       <p class="muted">
-        Ferramenta para quem aplica o teste. Nada sai deste navegador: as respostas ficam guardadas
-        aqui até você baixar o CSV ou apagar. O protocolo está em
-        <code>docs/avaliacao/protocolo.md</code>.
+        Para quem aplica o teste. A pessoa surda assiste e conta o que entendeu, sem ver a frase em
+        português. Convide pessoas de idades e regiões diferentes, e tenha um intérprete junto.
+        Nada sai deste computador: cada resposta vai para <code>avaliacao.csv</code>, na pasta TF
+        Libras, com a versão do programa.
       </p>
 
       <section id="setup" class="card">
@@ -219,14 +220,14 @@
         <fieldset>
           <legend>Condições</legend>
           <div class="row">
-            <label><input type="checkbox" name="condition" value="propio" checked /> Avatar próprio</label>
-            <label><input type="checkbox" name="condition" value="vlibras" checked /> Avatar do VLibras</label>
+            <label><input type="checkbox" name="condition" value="propio" checked /> Pessoa do TF Libras</label>
+            <label><input type="checkbox" name="condition" value="vlibras" /> Avatar do VLibras (precisa de internet)</label>
             <label><input type="checkbox" name="condition" value="video" /> Vídeo de intérprete</label>
           </div>
           <small>O vídeo só entra nas frases que têm vídeo no conjunto de frases.</small>
         </fieldset>
         <label class="field">
-          <span>Pacote de sinais do avatar próprio</span>
+          <span>Pacote de sinais da pessoa do TF Libras</span>
           <input id="signs" type="url" placeholder="https://…/BR/" spellcheck="false" />
         </label>
         <label class="field">
@@ -266,6 +267,16 @@
           <fieldset>
             <legend>Quanta certeza você tem da resposta?</legend>
             <div class="scale" id="confidence"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Quem aplica: como ficou o sentido?</legend>
+            <div class="row">
+              <label><input type="radio" name="outcome" value="certo" /> Entendeu</label>
+              <label><input type="radio" name="outcome" value="parte" /> Entendeu parte</label>
+              <label><input type="radio" name="outcome" value="nada" /> Não entendeu</label>
+              <label><input type="radio" name="outcome" value="grave" /> Erro grave</label>
+            </div>
+            <small>Erro grave: entendeu outra coisa, ou trocou número, nome, negação ou pergunta.</small>
           </fieldset>
           <label class="field">
             <span>Comentário (opcional)</span>

@@ -47,10 +47,11 @@ if (!process.argv[3]) {
         refineLandmarks: true,
         minDetectionConfidence: 0.2,
       });
-      return await new Promise(async (ok) => {
+      const pontos = new Promise((ok) => {
         m.onResults((r) => ok(r.multiFaceLandmarks[0]?.map((q) => [q.x, q.y, q.z])));
-        await m.send({ image: i });
       });
+      await m.send({ image: i });
+      return await pontos;
     }, f);
     console.log(f, l?.length);
     writeFileSync(`${f}.json`, JSON.stringify(l));

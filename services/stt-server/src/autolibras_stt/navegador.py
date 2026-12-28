@@ -49,7 +49,8 @@ def _kill_with_parent(process: subprocess.Popen[bytes]) -> object | None:
     class Basic(c.Structure):
         _fields_ = [
             ("a", c.c_int64), ("b", c.c_int64), ("LimitFlags", w.DWORD), ("d", c.c_size_t),
-            ("e", c.c_size_t), ("f", w.DWORD), ("g", c.c_size_t), ("PriorityClass", w.DWORD), ("i", w.DWORD),
+            ("e", c.c_size_t), ("f", w.DWORD), ("g", c.c_size_t),
+            ("PriorityClass", w.DWORD), ("i", w.DWORD),
         ]  # fmt: skip
 
     class Extended(c.Structure):
@@ -91,7 +92,7 @@ class HiddenBrowser:
             browser,
             "--headless=new",
             f"--user-data-dir={self.profile}",
-            "--window-size=800,1100",
+            "--window-size=1400,1200",
             "--force-device-scale-factor=1",
             "--disable-background-timer-throttling",
             "--disable-renderer-backgrounding",

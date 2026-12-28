@@ -1,14 +1,18 @@
 export * from "./assets";
+export * from "./body";
 export * from "./collision";
 export * from "./contacts";
 export * from "./gloss";
+export * from "./look";
+export * from "./mood";
 export * from "./player";
 export * from "./sign-pack";
+export * from "./tempo";
 export * from "./three-stage";
 export * from "./timeline";
 export * from "./vrm-renderer";
 
-import { DEFAULT_AVATAR_URL } from "./assets";
+import { DEFAULT_AVATAR_URL, LIGHT_AVATAR_URL } from "./assets";
 import { ThreeVrmStage, type ThreeVrmStageOptions } from "./three-stage";
 import { VrmRenderer, type VrmRendererOptions } from "./vrm-renderer";
 
@@ -20,7 +24,7 @@ export function createVrmRenderer(
 ): VrmRenderer {
   const stage = new ThreeVrmStage({
     ...options,
-    avatarUrl: options.avatarUrl ?? DEFAULT_AVATAR_URL,
+    avatarUrl: options.avatarUrl ?? (options.light ? LIGHT_AVATAR_URL : DEFAULT_AVATAR_URL),
   });
   return new VrmRenderer({ ...options, stage });
 }

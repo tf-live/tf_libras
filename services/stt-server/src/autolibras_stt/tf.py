@@ -30,7 +30,7 @@ from starlette.websockets import WebSocketDisconnect
 from .config import Settings
 from .engine import Engine, is_hallucination
 from .navegador import HiddenBrowser
-from .omt import OmtOutput
+from .omt import FULL_RATE, LOW_RATE, OmtOutput
 from .server import create_app
 from .vad import SpeechSpans, Vad
 
@@ -133,6 +133,10 @@ class Network:
         self.browser: HiddenBrowser | None = None
         self._visible = True
         self.light = False
+        # Só diminuem sozinhos, quando o computador não dá conta.
+        self.sharp, self._slowed = True, False
+        # O autoteste pede fundo transparente sem mexer no que o usuário escolheu.
+        self.preset: dict[str, Any] = {}
         self.engine = ""
         self._software = False
         self._watch = threading.Event()
@@ -151,6 +155,34 @@ class Network:
     def wanted(self) -> bool:
         return self._option("rede", True)
 
+    def _save(self, **changes: Any) -> None:
+        saved = json.dumps({**self._saved(), **changes}, ensure_ascii=False, indent=2)
+        self._config.write_text(saved, encoding="utf-8")
+
+    @property
+    def window(self) -> dict[str, Any]:
+        """Aparência da janela de Libras, guardada de uma vez para a outra."""
+        try:
+            saved = {**self._saved().get("janela", {}), **self.preset}
+            return Window.model_validate(saved).model_dump()
+        except (TypeError, ValueError):
+            return Window().model_dump()
+
+    def set_window(self, window: Window) -> None:
+        if window.quadros != self.window["quadros"]:
+            self._slowed = False
+        self._save(janela=window.model_dump())
+        self._apply_rate()
+
+    @property
+    def rate(self) -> int:
+        slow = self.light or self._slowed or self.window["quadros"] != FULL_RATE
+        return LOW_RATE if slow else FULL_RATE
+
+    def _apply_rate(self) -> None:
+        if self.output:
+            self.output.rate = self.rate
+
     def start(self) -> None:
         if self.output:
             return
@@ -161,6 +193,7 @@ class Network:
         self.output.visible = self._visible
         self.output.start()
         self.light = self._option("leve", False) or self._software
+        self._apply_rate()
         self._open_browser()
         self._watch = threading.Event()
         threading.Thread(target=self._check_speed, args=(self._watch,), daemon=True).start()
@@ -177,10 +210,11 @@ class Network:
         log.info("Desenho: %s", engine)
         # O desenho por software do Windows (WARP) trava o computador com o avatar; o do
         # próprio navegador (SwiftShader) dá conta no modo leve.
-        if self._software or not re.search(r"Basic Render|WARP|SwiftShader|nenhum", engine):
+        if self._software or not re.search(SOFTWARE_ENGINE, engine):
             return True
         log.warning("Sem placa de vídeo: modo leve por software")
         self._software = self.light = True
+        self._apply_rate()
         threading.Thread(target=self._reopen, daemon=True).start()
         return False
 
@@ -191,19 +225,35 @@ class Network:
             self._open_browser()
 
     def _check_speed(self, stop: threading.Event) -> None:
-        """Se o computador não dá conta do desenho completo, passa para o modo leve."""
+        """Se o computador não dá conta, alivia aos poucos: ritmo, nitidez e, por fim, modo leve."""
         slow = 0
         while not self.light and not stop.wait(5):
             output, browser = self.output, self.browser
-            if not output or not browser or browser.error:
+            if not output or not browser or browser.error or not output.fps:
                 continue
-            slow = slow + 1 if output.fps < 12 else 0
-            if slow < 8:
+            slow = slow + 1 if output.fps < 0.75 * self.rate else 0
+            hopeless = output.fps < 6
+            if slow < (2 if hopeless else 4):
                 continue
-            log.warning("Desenho lento (%s quadros por segundo): modo leve", output.fps)
-            self.light = True
-            if not stop.is_set():
-                self._reopen()
+            slow = 0
+            if hopeless:
+                self._go_light(output.fps, stop)
+            elif self.rate == FULL_RATE:
+                log.warning("Desenho lento (%s por segundo): %s quadros", output.fps, LOW_RATE)
+                self._slowed = True
+                self._apply_rate()
+            elif self.sharp:
+                log.warning("Desenho lento (%s por segundo): menos nitidez", output.fps)
+                self.sharp = False
+            elif output.fps < 14:
+                self._go_light(output.fps, stop)
+
+    def _go_light(self, fps: float, stop: threading.Event) -> None:
+        log.warning("Desenho lento (%s por segundo): modo leve", fps)
+        self.light = True
+        self._apply_rate()
+        if not stop.is_set():
+            self._reopen()
 
     def stop(self) -> None:
         self._watch.set()
@@ -214,7 +264,7 @@ class Network:
         self.browser = self.output = None
 
     def set(self, on: bool) -> None:
-        self._config.write_text(json.dumps({**self._saved(), "rede": on}), encoding="utf-8")
+        self._save(rede=on)
         if on:
             self.start()
         else:
@@ -229,7 +279,15 @@ class Network:
         base = self.output.status() if self.output else {"ativa": False, "erro": None}
         problem = base["erro"] or (self.browser.error if self.browser else None)
         on = self.output is not None
-        return {**base, "ligada": on, "erro": problem, "leve": self.light, "motor": self.engine}
+        return {
+            **base,
+            "ligada": on,
+            "erro": problem,
+            "leve": self.light,
+            "nitido": self.sharp,
+            "ritmo": self.rate,
+            "motor": self.engine,
+        }
 
 
 # Só o motor de software do navegador, que não usa a placa nem o WARP.
@@ -242,6 +300,21 @@ class DrawingRequest(BaseModel):
 
 class NetworkRequest(BaseModel):
     ligada: bool
+
+
+COLOR = r"^#[0-9a-fA-F]{6}$"
+
+
+class Window(BaseModel):
+    """Janela de Libras. O padrão segue a cartilha do Ministério da Justiça (2009)."""
+
+    # Vazio deixa transparente, para recortar a pessoa sobre a imagem.
+    fundo: str = Field(default="#c3d9e8", pattern=rf"{COLOR}|^$")
+    # Uma cor só, escolhida pelo contraste com as mãos.
+    roupa: str = Field(default="#2b2a2c", pattern=COLOR)
+    # Enquanto não houver teste com pessoas surdas, a tela diz que a tradução é automática.
+    aviso: bool = True
+    quadros: int = Field(default=FULL_RATE, ge=LOW_RATE, le=FULL_RATE)
 
 
 class SignStore:
@@ -281,10 +354,51 @@ class Review(BaseModel):
     nota: str = Field(default="", max_length=1_000)
 
 
+class Answer(BaseModel):
+    """Resposta de um participante no teste com pessoas surdas."""
+
+    participante: str = Field(max_length=40)
+    sessao: str = Field(max_length=40)
+    frase: str = Field(max_length=40)
+    tipo: str = Field(max_length=40)
+    condicao: str = Field(max_length=20)
+    texto: str = Field(max_length=500)
+    glosa: str = Field(max_length=500)
+    resposta: str = Field(max_length=2_000)
+    # Quem aplica marca: certo, parte, nada ou grave (número, nome, negação ou pergunta trocados).
+    sentido: str = Field(default="", max_length=20)
+    naturalidade: int | None = Field(default=None, ge=1, le=5)
+    certeza: int | None = Field(default=None, ge=1, le=5)
+    repeticoes: int = Field(default=0, ge=0, le=1_000)
+    comentario: str = Field(default="", max_length=2_000)
+
+
+def append_row(file: Path, header: list[str], values: list[Any]) -> None:
+    """Acrescenta uma linha a uma planilha .csv do usuário, com cabeçalho na primeira vez."""
+    new = not file.exists()
+    # Uma planilha executa células que começam com = + - @: o apóstrofo impede.
+    text = ["" if v is None else str(v) for v in values]
+    safe = [f"'{v}" if v and v[0] in "=+-@" else v for v in text]
+    with file.open("a", encoding="utf-8-sig" if new else "utf-8", newline="") as f:
+        writer = csv.writer(f, delimiter=";")
+        if new:
+            writer.writerow(header)
+        writer.writerow([time.strftime("%d/%m/%Y %H:%M:%S"), *safe])
+
+
+def version(folder: Path) -> str:
+    try:
+        return (folder / "VERSAO").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "desenvolvimento"
+
+
+# Motores que desenham no processador, sem placa de vídeo.
+SOFTWARE_ENGINE = r"Basic Render|WARP|SwiftShader|llvmpipe|nenhum"
 EMPTY_GLOSSARY: dict[str, Any] = {"correcoes": {}, "frases": {}, "nomes": {}, "sentidos": {}}
 
 
-def add_tf_routes(app: FastAPI, folder: Path, network: Network) -> None:
+def add_tf_routes(app: FastAPI, folder: Path, network: Network, program: str = "") -> None:
     @app.middleware("http")
     async def same_origin(request: Request, call_next):  # noqa: ANN001, ANN202
         """Nenhum outro site aberto no computador pode mexer no programa."""
@@ -296,6 +410,7 @@ def add_tf_routes(app: FastAPI, folder: Path, network: Network) -> None:
 
     glossary_file = folder / "glossario.json"
     review_file = folder / "revisao.csv"
+    answers_file = folder / "avaliacao.csv"
     avatars = folder / "avatares"
     avatars.mkdir(parents=True, exist_ok=True)
     state = {"control": Control(), "version": 0}
@@ -348,7 +463,18 @@ def add_tf_routes(app: FastAPI, folder: Path, network: Network) -> None:
 
     @app.get("/v1/tf/controle")
     def get_control() -> dict[str, Any]:
-        return {**state["control"].model_dump(), "glossario": state["version"]}
+        return {
+            **state["control"].model_dump(),
+            "glossario": state["version"],
+            "janela": network.window,
+            "ritmo": network.rate,
+            "nitido": network.sharp,
+        }
+
+    @app.post("/v1/tf/janela")
+    def set_window(window: Window) -> dict[str, Any]:
+        network.set_window(window)
+        return network.window
 
     @app.post("/v1/tf/controle")
     def set_control(control: Control) -> dict[str, Any]:
@@ -365,14 +491,18 @@ def add_tf_routes(app: FastAPI, folder: Path, network: Network) -> None:
     @app.post("/v1/tf/revisao", status_code=204)
     def add_review(review: Review) -> None:
         """Frases marcadas como erradas, para a revisão com pessoas surdas."""
-        new = not review_file.exists()
-        # Uma planilha executa células que começam com = + - @: o apóstrofo impede.
-        safe = [f"'{v}" if v and v[0] in "=+-@" else v for v in review.model_dump().values()]
-        with review_file.open("a", encoding="utf-8-sig" if new else "utf-8", newline="") as f:
-            writer = csv.writer(f, delimiter=";")
-            if new:
-                writer.writerow(["quando", "texto", "glosa", "nota"])
-            writer.writerow([time.strftime("%d/%m/%Y %H:%M:%S"), *safe])
+        values = list(review.model_dump().values())
+        append_row(review_file, ["quando", "texto", "glosa", "nota"], values)
+
+    @app.post("/v1/tf/avaliacao", status_code=204)
+    def add_answer(answer: Answer) -> None:
+        """Teste com pessoas surdas: cada resposta fica com a versão do programa."""
+        data = answer.model_dump()
+        append_row(answers_file, ["quando", "versao", *data], [program, *data.values()])
+
+    @app.get("/v1/tf/versao")
+    def get_version() -> dict[str, str]:
+        return {"versao": program}
 
     @app.get("/v1/tf/rede")
     def get_network() -> dict[str, Any]:
@@ -427,7 +557,7 @@ def build(
     app = create_app(engine, sherpa_vad(folder / "modelos" / "silero_vad.onnx"), settings)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
     network = Network(folder, data, port)
-    add_tf_routes(app, data, network)
+    add_tf_routes(app, data, network, version(folder))
     signs = SignStore(folder)
 
     @app.get("/signs/{name}")
@@ -657,6 +787,8 @@ def main() -> None:
     def after_start() -> None:
         while not server.started and not server.should_exit:
             time.sleep(0.1)
+        if testing:
+            network.preset = {"fundo": "", "aviso": False}
         if testing or network.wanted:
             network.start()
         if show:

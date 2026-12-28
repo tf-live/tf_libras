@@ -1,7 +1,15 @@
 import { type AvatarRenderer, Emitter } from "@autolibras/core";
 import { Quaternion } from "three";
-import type { ContactSample } from "./contacts";
-import { applyBreathing, applyHandShift, applyHeadTurn, copyPose, TimelinePlayer } from "./player";
+import type { ContactSample, HandSide } from "./contacts";
+import {
+  applyBreathing,
+  applyHandShift,
+  applyHeadTurn,
+  blendPoses,
+  copyPose,
+  fade,
+  TimelinePlayer,
+} from "./player";
 import { type FaceChannel, type Pose, type SignClip, SignPack } from "./sign-pack";
 import {
   type ExpressionCueName,
@@ -26,8 +34,18 @@ export interface AvatarStage {
   ): void;
   /** Chama `tick(dt)` a cada quadro e devolve a função que para o laço. */
   start(tick: (dt: number) => void): () => void;
+  /** Recebe o repouso do pacote e devolve a pose de descanso (opcional). */
+  prepareRest?(rest: Pose): Pose;
+  /** Pede uma piscada, no fim de uma frase (opcional). */
+  blink?(): void;
   /** Troca o fundo; `null` deixa transparente (opcional). */
   setBackground?(background: string | null): void;
+  /** Troca a cor da roupa (opcional). */
+  setClothes?(color: string): void;
+  /** Troca o aviso na base da janela; `null` tira (opcional). */
+  setNotice?(text: string | null): void;
+  /** Desenha maior e reduz: 1 desliga (opcional). */
+  setSupersample?(scale: number): void;
   /** Liga ou desliga a correção de colisões das mãos com o corpo (opcional). */
   setCollisions?(enabled: boolean): void;
   dispose(): void;
@@ -39,6 +57,10 @@ export const EXPRESSION_FALLBACKS: Record<ExpressionCueName, string[]> = {
   browDown: ["browDown", "angry"],
   surprised: ["surprised", "happy"],
   intense: ["browDown", "angry"],
+  mouthDown: ["mouthFrown", "sad"],
+  press: ["mouthPress"],
+  smile: ["mouthSmile", "happy"],
+  grave: ["mouthFrown", "sad"],
 };
 
 /**
@@ -119,8 +141,12 @@ export interface VrmRendererOptions {
   signs: SignPack | string;
   stage: AvatarStage;
   timeline?: Partial<TimelineOptions>;
-  /** Tempo para voltar ao repouso depois de `stop()` (constante da suavização, s). */
+  /** Quanto as mãos ficam no lugar depois do último sinal, antes de descer (s). */
+  holdSeconds?: number;
+  /** Tempo para as mãos voltarem ao descanso (s). */
   settleSeconds?: number;
+  /** Mão principal: espelha os sinais gravados com a outra (só com `signs` por URL). */
+  dominant?: HandSide;
   /** Corrige os contatos das mãos com IK (padrão: sim). */
   contacts?: boolean;
   /** Respiração sutil, também durante a sinalização (padrão: sim). */
@@ -154,6 +180,14 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
   readonly #stage: AvatarStage;
   readonly #timelineOptions: Partial<TimelineOptions>;
   readonly #settle: number;
+  readonly #hold: number;
+  /** Contatos do último quadro: largados de uma vez, a mão pularia no fim da frase. */
+  #held: readonly ContactSample[] = [];
+  /** Os que valiam quando a frase acabou, para soltar aos poucos. */
+  #letGo: readonly ContactSample[] = [];
+  /** Pose de onde as mãos saem para o descanso, e há quanto tempo. */
+  readonly #from: Pose = new Map();
+  #idle = Number.POSITIVE_INFINITY;
   #contacts: boolean;
   #loading?: Promise<void>;
   #stopLoop?: () => void;
@@ -172,10 +206,14 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
 
   constructor(options: VrmRendererOptions) {
     super();
-    this.pack = typeof options.signs === "string" ? new SignPack(options.signs) : options.signs;
+    this.pack =
+      typeof options.signs === "string"
+        ? new SignPack(options.signs, { dominant: options.dominant })
+        : options.signs;
     this.#stage = options.stage;
     this.#timelineOptions = options.timeline ?? {};
-    this.#settle = options.settleSeconds ?? 0.12;
+    this.#settle = options.settleSeconds ?? 0.7;
+    this.#hold = options.holdSeconds ?? 0.2;
     this.#contacts = options.contacts ?? true;
     this.#breathing = options.breathing ?? true;
     this.#faceWeight = clamp01(options.faceWeight ?? 1);
@@ -212,6 +250,7 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
     if (rest) {
       const clip = await this.pack.clip(rest);
       clip.sample(0, this.#rest);
+      if (this.#stage.prepareRest) copyPose(this.#stage.prepareRest(this.#rest), this.#rest);
       copyPose(this.#rest, this.#pose);
     }
     this.#stopLoop = this.#stage.start((dt) => this.#tick(dt));
@@ -221,20 +260,28 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
     await this.load();
     const id = ++this.#playId;
     this.#finish();
-    const timeline = planGloss(gloss, this.pack, this.#timelineOptions);
-    if (timeline.segments.length === 0) return;
-    const clips = await this.#loadClips(timeline);
+    const draft = planGloss(gloss, this.pack, this.#timelineOptions);
+    if (draft.segments.length === 0) return;
+    const clips = await this.#loadClips(draft);
     if (id !== this.#playId) return;
+    // Com os clipes na mão, refaz o plano no ritmo de conversa de cada sinal.
+    const timeline = planGloss(gloss, this.pack, this.#timelineOptions);
     this.emit("plan", timeline);
     await new Promise<void>((resolve) => {
       this.#active = {
         id,
-        player: new TimelinePlayer(timeline, clips, this.#pose),
+        player: new TimelinePlayer(timeline, clips, this.#pose, this.#rest, this.#held),
         time: 0,
         segment: undefined,
         resolve,
       };
     });
+  }
+
+  /** Baixa antes os sinais de uma frase que ainda está na fila. */
+  prefetch(gloss: string): void {
+    if (!this.pack.loaded) return;
+    void this.#loadClips(planGloss(gloss, this.pack, this.#timelineOptions));
   }
 
   async #loadClips(timeline: Timeline): Promise<Map<string, SignClip>> {
@@ -269,6 +316,21 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
     this.#stage.setBackground?.(background);
   }
 
+  /** Troca a cor da roupa (só no modelo do programa). */
+  setClothes(color: string): void {
+    this.#stage.setClothes?.(color);
+  }
+
+  /** Troca o aviso escrito na base da janela; `null` tira. */
+  setNotice(text: string | null): void {
+    this.#stage.setNotice?.(text);
+  }
+
+  /** Nitidez da borda: 1 desenha no tamanho final, 1,5 desenha maior e reduz. */
+  setSupersample(scale: number): void {
+    this.#stage.setSupersample?.(scale);
+  }
+
   /** Peso das expressões gravadas nos clipes (0 desliga, 1 é o padrão). */
   setFaceWeight(weight: number): void {
     if (Number.isFinite(weight)) this.#faceWeight = clamp01(weight);
@@ -296,7 +358,13 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
   #finish(): void {
     const active = this.#active;
     this.#active = undefined;
-    active?.resolve();
+    if (!active) return;
+    this.#from.clear();
+    copyPose(this.#pose, this.#from);
+    this.#letGo = this.#held;
+    this.#idle = 0;
+    this.#stage.blink?.();
+    active.resolve();
   }
 
   #tick(dt: number): void {
@@ -304,7 +372,7 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
     let contacts: ContactSample[] = [];
     const active = this.#active;
     if (active) {
-      active.time += dt * this.#speed;
+      active.time += dt * Math.min(this.#speed, active.player.limit(active.time));
       const frame = active.player.sample(active.time, this.#pose);
       if (frame.segment && frame.segment !== active.segment) {
         active.segment = frame.segment;
@@ -336,17 +404,16 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
       }
       if (active.time >= active.player.duration && active.id === this.#playId) this.#finish();
     } else {
-      // Sem sinal: volta suavemente ao repouso (depois de `stop()`, por exemplo).
-      const k = 1 - Math.exp(-dt / this.#settle);
-      for (const [bone, rest] of this.#rest) {
-        const q = this.#pose.get(bone);
-        if (q) q.slerp(rest, k);
-        else this.#pose.set(bone, rest.clone());
-      }
-      for (const [bone, q] of this.#pose) {
-        if (!this.#rest.has(bone)) q.slerp(IDENTITY, k);
-      }
+      // Sem sinal: segura um instante e desce para o descanso, saindo e chegando devagar.
+      this.#idle += dt;
+      const u = Math.min(1, Math.max(0, (this.#idle - this.#hold) / this.#settle));
+      const eased = u * u * u * (u * (6 * u - 15) + 10);
+      if (u >= 1) copyPose(this.#rest, this.#pose);
+      else blendPoses(this.#from, this.#rest, eased, this.#pose);
+      contacts = eased < 1 ? fade(this.#letGo, 1 - eased) : [];
+      for (const [bone, q] of this.#pose) if (!this.#rest.has(bone)) q.slerp(IDENTITY, u);
     }
+    this.#held = contacts;
     this.#clock += dt;
     copyPose(this.#pose, this.#out);
     if (this.#breathing) applyBreathing(this.#out, this.#clock);

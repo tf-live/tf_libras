@@ -1,0 +1,41 @@
+Bom dia, pessoal!;BOM_DIA;;cumprimento
+Boa noite a todos.;BOA_NOITE TODOS;;cumprimento
+Muito obrigado pela presença.;OBRIGADO PRESENÇA;;cumprimento
+O evento começa às 19h30.;EVENTO COMEÇAR 19 HORA 30;;número
+São três câmeras no palco.;3 CÂMERA PALCO;UM;número
+O ingresso custa R$ 45,90.;INGRESSO CUSTAR 45 REAL 90 CENTAVO;;número
+A reunião é no dia 12 de março de 2027.;REUNIÃO DIA 12 MARÇO 2027;MARCO;número
+O telefone é 9 8765 4321.;TELEFONE 9 8765 4321;;número
+Ele ficou em terceiro lugar.;TERCEIRO LUGAR;3;número
+O preço é R$ 1.250,50.;PREÇO 1250 REAL 50 CENTAVO;;número
+Meu nome é Tiago Arruda.;MEU_NOME TIAGO ARRUDA;;nome
+Eu me chamo Marina.;MEU_NOME MARINA;CHAMAR;nome
+A palestrante é a Dra. Marina Souza.;PALESTRANTE DOUTORA MARINA SOUZA;;nome
+O engenheiro Marcos explicou o projeto.;ENGENHEIRO MARCOS EXPLICAR PROJETO;MARCO;nome
+Onde você mora?;VOCÊ MORAR ONDE [INTERROGAÇÃO];;pergunta
+Qual é o seu nome?;SEU_NOME QUAL [INTERROGAÇÃO];;pergunta
+O que aconteceu?;ACONTECER O_QUE [INTERROGAÇÃO];;pergunta
+Quando começa a palestra?;PALESTRA COMEÇAR QUANDO [INTERROGAÇÃO];;pergunta
+Você quer água?;VOCÊ QUERER ÁGUA [INTERROGAÇÃO];;pergunta
+Você já almoçou?;VOCÊ JÁ ALMOÇAR [INTERROGAÇÃO];;pergunta
+Eu não quero.;EU NÃO_QUERER;QUERER;negação
+Ele não veio hoje.;HOJE ELE NÃO_VIR;VIR;negação
+Não pode filmar aqui.;NÃO_PODER FILMAR AQUI;PODER;negação
+Eles não filmaram a cerimônia.;ELES NÃO FILMAR CERIMÔNIA;;negação
+Não tenho dinheiro.;NÃO_TER DINHEIRO;TER;negação
+Nunca vi isso.;NUNCA VER ISSO;;negação
+Ninguém avisou.;NINGUÉM AVISAR;;negação
+Não me avise.;NÃO 2S_AVISAR_1S;;negação
+Se chover, a festa vai ser cancelada.;SE CHOVER [CONDIÇÃO] FESTA CANCELAR;;condição
+Se você quiser, pode sentar.;SE VOCÊ QUERER [CONDIÇÃO] PODER SENTAR;;condição
+Me avise quando terminar.;QUANDO TERMINAR [CONDIÇÃO] 2S_AVISAR_1S;;condição
+Se precisar de ajuda, chame a equipe.;SE PRECISAR AJUDA [CONDIÇÃO] CHAMAR EQUIPE;AJUDAR;condição
+O banheiro fica no segundo andar.;BANHEIRO SEGUNDO ANDAR;FICAR;lugar
+A saída é à direita.;SAÍDA À_DIREITA;;lugar
+Eu moro em São Paulo.;EU MORAR SÃO_PAULO;;lugar
+O microfone está sem pilha.;MICROFONE SEM PILHA;;termo técnico
+A empresa fez um backup do servidor.;EMPRESA FAZER BACKUP SERVIDOR;;termo técnico
+O sinal da internet caiu.;SINAL INTERNET CAIR;;termo técnico
+Você pode me ajudar?;PODER 2S_AJUDAR_1S [INTERROGAÇÃO];;quem faz e quem recebe
+O diretor me ensinou.;DIRETOR 3S_ENSINAR_1S;;quem faz e quem recebe
+Eu ajudo você.;1S_AJUDAR_2S;;quem faz e quem recebe

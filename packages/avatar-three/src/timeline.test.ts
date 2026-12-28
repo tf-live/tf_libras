@@ -173,20 +173,49 @@ describe("buildTimeline", () => {
     const wh = planGloss("QUAL NOME [INTERROGAÇÃO]", catalog);
     expect(wh.expressions[0]?.name).toBe("browDown");
     expect(wh.head[0]?.pitch).toBe(DEFAULT_TIMELINE_OPTIONS.whQuestionPitch);
-    expect(planGloss("CASA [EXCLAMAÇÃO]", catalog).expressions[0]?.name).toBe("surprised");
+    expect(planGloss("CASA [EXCLAMAÇÃO]", catalog).expressions[0]?.name).toBe("browUp");
 
     const negation = planGloss("EU NÃO_GOSTAR CASA", catalog);
     const gostar = negation.segments[1];
-    expect(negation.head).toEqual([
-      {
-        kind: "shake",
-        start: (gostar?.start ?? 0) + (gostar?.blend ?? 0),
-        end: gostar?.strokeEndAt,
-      },
-    ]);
+    const scope = {
+      start: (gostar?.start ?? 0) + (gostar?.blend ?? 0),
+      end: gostar?.strokeEndAt,
+    };
+    expect(negation.head[0]).toEqual({ kind: "shake", ...scope });
+    expect(negation.head[1]).toMatchObject({ kind: "tilt", ...scope });
     expect(negation.expressions).toEqual([
-      expect.objectContaining({ name: "browDown", weight: 0.6 }),
+      { name: "browDown", ...scope, weight: 0.6 },
+      { name: "mouthDown", ...scope, weight: 0.75 },
     ]);
+  });
+
+  it("nega com o rosto o verbo inteiro, e não só o NÃO", () => {
+    const before = planGloss("NÃO CASA [PONTO]", catalog);
+    const mouth = before.expressions.find((e) => e.name === "mouthDown");
+    expect(mouth?.end).toBe(before.segments.at(-1)?.strokeEndAt);
+    expect(before.head.filter((h) => h.kind === "shake")).toHaveLength(1);
+    // Palavras negativas também negam com a cabeça.
+    expect(planGloss("NUNCA CASA", catalog).head.some((h) => h.kind === "shake")).toBe(true);
+  });
+
+  it("ergue a sobrancelha só na condição", () => {
+    const { segments, expressions } = planGloss("SE CASA [CONDIÇÃO] EU NOME [PONTO]", catalog);
+    const brow = expressions.find((e) => e.name === "browUp");
+    const inside = segments.filter((s) => ["SE", "CASA"].includes(s.unit.token.base));
+    const after = segments.find((s) => s.unit.token.base === "EU");
+    expect(brow?.start).toBe(0);
+    expect(brow?.end).toBeGreaterThanOrEqual(inside.at(-1)?.end ?? 0);
+    expect(brow?.end).toBeLessThan((after?.start ?? 0) + 0.3);
+    // A condição não fecha a frase.
+    expect(new Set(segments.map((s) => s.unit.sentence)).size).toBe(1);
+  });
+
+  it("sorri no cumprimento e fica sério na notícia triste", () => {
+    const names = (gloss: string) => planGloss(gloss, catalog).expressions.map((e) => e.name);
+    expect(names("OBRIGADO CASA [PONTO]")).toContain("smile");
+    expect(names("CASA MORRER [PONTO]")).toContain("grave");
+    expect(names("CASA EU [PONTO]")).toEqual([]);
+    expect(names("NÃO_GOSTAR CASA [PONTO]")).not.toContain("smile");
   });
 
   it("devolve uma linha do tempo vazia sem sinais", () => {

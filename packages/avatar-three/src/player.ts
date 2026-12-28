@@ -1,7 +1,14 @@
 import { Quaternion, Vector3 } from "three";
+import { armBones } from "./body";
 import type { ContactSample } from "./contacts";
 import type { FaceChannel, Pose, SignClip } from "./sign-pack";
 import type { ExpressionCueName, Segment, Timeline } from "./timeline";
+
+/** Os mesmos contatos, com menos peso. */
+export function fade(contacts: readonly ContactSample[], weight: number): ContactSample[] {
+  if (weight <= 1e-3) return [];
+  return contacts.map((contact) => ({ ...contact, weight: contact.weight * weight }));
+}
 
 /** Suaviza o início e o fim do crossfade. */
 export function smoothstep(u: number): number {
@@ -25,6 +32,36 @@ export function blendPoses(a: Pose, b: Pose, weight: number, out: Pose): Pose {
     q.slerpQuaternions(qa, qb, weight);
   }
   return out;
+}
+
+/**
+ * Instante do clipe `local` segundos depois do começo do trecho. Negativo é a chegada, antes
+ * dele, e o que passa do fim é a saída: as duas existem na gravação.
+ */
+function clipTime(segment: Segment, local: number): number {
+  if (segment.tempo) return segment.tempo.at(segment.from, local * segment.gain);
+  return Math.max(0, segment.from + local * segment.rate);
+}
+
+/** Quanto tempo o trecho toca, sem a transição nem a pausa (s). */
+function playLength(segment: Segment): number {
+  return segment.end - segment.start - segment.blend - segment.hold;
+}
+
+/**
+ * A mão chega já em movimento e sai freando. Sem isso ela parava de repente no fim de cada
+ * transição e arrancava no quadro seguinte: é o que mais entrega um boneco.
+ */
+const GLIDE = 0.1;
+function glide(seconds: number, room: number): number {
+  const most = Math.min(GLIDE, room);
+  return most < 0.005 ? 0 : most * (1 - Math.exp(-Math.max(0, seconds) / most));
+}
+
+function newBone(pose: Pose, name: string): Quaternion {
+  const q = new Quaternion();
+  pose.set(name, q);
+  return q;
 }
 
 export function copyPose(source: Pose, out: Pose = new Map()): Pose {
@@ -82,11 +119,23 @@ export class TimelinePlayer {
   readonly timeline: Timeline;
   readonly #clips: ReadonlyMap<string, SignClip>;
   readonly #initial: Pose;
+  /** Pose de descanso, para o braço que não participa do sinal. */
+  readonly #rest: Pose | undefined;
+  /** Contatos de quando a frase começou: saem junto com a pose de onde a mão parte. */
+  readonly #held: readonly ContactSample[];
   readonly #a: Pose = new Map();
   readonly #b: Pose = new Map();
 
-  constructor(timeline: Timeline, clips: ReadonlyMap<string, SignClip>, initial: Pose) {
+  constructor(
+    timeline: Timeline,
+    clips: ReadonlyMap<string, SignClip>,
+    initial: Pose,
+    rest?: Pose,
+    held: readonly ContactSample[] = [],
+  ) {
+    this.#held = held;
     this.timeline = timeline;
+    this.#rest = rest;
     this.#clips = clips;
     this.#initial = copyPose(initial);
   }
@@ -105,10 +154,33 @@ export class TimelinePlayer {
   ): Pose {
     const clip = segment.clip ? this.#clips.get(segment.clip) : undefined;
     if (!clip) return copyPose(this.#initial, out);
-    const time = segment.from + Math.min(local, segment.to - segment.from);
+    const time = clipTime(segment, local);
     clip.sampleContacts(time, weight, contacts);
     clip.sampleFace(time, weight, face);
-    return clip.sample(time, out);
+    clip.sample(time, out);
+    if (this.#rest) {
+      // A mão que não participa descansa na cintura, em vez de cair ao lado do corpo.
+      for (const side of ["left", "right"] as const) {
+        const idle = clip.tempo?.idle(side, time) ?? 0;
+        if (idle <= 0) continue;
+        for (const bone of armBones(side)) {
+          const q = this.#rest.get(bone);
+          if (q) (out.get(bone) ?? newBone(out, bone)).slerp(q, idle);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Quanto dá para acelerar no instante `t` sem a mão passar do limite. */
+  limit(t: number): number {
+    const segment = this.timeline.segments.find((s) => t < s.end);
+    if (!segment) return Number.POSITIVE_INFINITY;
+    const into = t - segment.start;
+    if (into < segment.blend) return segment.blendLimit;
+    if (!segment.tempo) return Number.POSITIVE_INFINITY;
+    const limit = segment.tempo.limit(clipTime(segment, into - segment.blend));
+    return Math.max(1, limit / segment.gain);
   }
 
   /** Pose e pistas não manuais no instante `t` (segundos da linha do tempo). */
@@ -127,13 +199,24 @@ export class TimelinePlayer {
         const u = smoothstep(into / segment.blend);
         const prev = segments[index - 1];
         const a = prev
-          ? this.#sampleSegment(prev, Number.POSITIVE_INFINITY, this.#a, contacts, face, 1 - u)
+          ? this.#sampleSegment(
+              prev,
+              playLength(prev) + glide(into + prev.hold, prev.leave),
+              this.#a,
+              contacts,
+              face,
+              1 - u,
+            )
           : this.#initial;
-        const b = this.#sampleSegment(segment, 0, this.#b, contacts, face, u);
+        if (!prev) contacts.push(...fade(this.#held, 1 - u));
+        const arriving = -glide(segment.blend - into, segment.arrive);
+        const b = this.#sampleSegment(segment, arriving, this.#b, contacts, face, u);
         blendPoses(a, b, u, out);
       } else {
-        const local = (into - segment.blend) * segment.rate;
-        this.#sampleSegment(segment, local, out, contacts, face, 1);
+        const local = into - segment.blend;
+        const length = playLength(segment);
+        const at = local <= length ? local : length + glide(local - length, segment.leave);
+        this.#sampleSegment(segment, at, out, contacts, face, 1);
       }
     } else {
       copyPose(this.#initial, out);
@@ -149,8 +232,8 @@ export class TimelinePlayer {
     for (const cue of this.timeline.head) {
       const w = envelope(t, cue.start, cue.end);
       if (w <= 0) continue;
-      // Balanço de ~2,5 Hz e 12°, como um "não" com a cabeça.
-      if (cue.kind === "shake") headYaw += w * 0.21 * Math.sin(2 * Math.PI * 2.5 * (t - cue.start));
+      // Balanço de ~1,9 Hz e 10°, como um "não" com a cabeça.
+      if (cue.kind === "shake") headYaw += w * 0.18 * Math.sin(2 * Math.PI * 1.9 * (t - cue.start));
       else headPitch += w * (cue.pitch ?? 0);
     }
     let handShift = 0;

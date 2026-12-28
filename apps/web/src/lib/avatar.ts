@@ -42,6 +42,12 @@ export interface CreateAvatarOptions {
   canvas?: HTMLCanvasElement;
   /** Fundo do avatar próprio: cor CSS, ou `null` para transparente (overlay do OBS). */
   background?: string | null;
+  /** Cor da roupa do avatar próprio (CSS). */
+  clothes?: string;
+  /** Aviso na base da janela ("Tradução automática"). */
+  notice?: string | null;
+  /** Desenha maior e reduz, para a borda ficar macia (1 desliga). */
+  supersample?: number;
   /** Peso das expressões gravadas nos sinais, de 0 a 1. */
   faceWeight?: number;
   /** Ritmo de conversa, para fala ao vivo (TF Libras). */
@@ -58,6 +64,12 @@ export interface AvatarHandle {
   canvas: HTMLCanvasElement | null;
   /** Troca o fundo (só no avatar próprio). */
   setBackground(background: string | null): void;
+  /** Cor da roupa, aviso na base e nitidez (só no avatar próprio). */
+  setClothes(color: string): void;
+  setNotice(text: string | null): void;
+  setSupersample(scale: number): void;
+  /** Baixa antes os sinais de uma frase que ainda está na fila. */
+  prefetch(gloss: string): void;
   dispose(): void;
 }
 
@@ -80,6 +92,10 @@ export async function createAvatar(
       renderer,
       canvas: null,
       setBackground: () => undefined,
+      setClothes: () => undefined,
+      setNotice: () => undefined,
+      setSupersample: () => undefined,
+      prefetch: () => undefined,
       dispose: () => {
         renderer.stop();
         setVLibrasWidgetHidden(true);
@@ -95,11 +111,15 @@ export async function createAvatar(
     signs: signsUrl,
     avatarUrl: options.avatarUrl,
     background: options.background,
+    clothes: options.clothes,
+    notice: options.notice,
+    supersample: options.supersample,
     faceWeight: options.faceWeight,
     light: options.light,
     shouldDraw: options.shouldDraw,
     onFrame: options.onFrame,
     timeline: options.live ? LIVE_TIMELINE_OPTIONS : undefined,
+    dominant: options.live ? "right" : undefined,
   });
   setVLibrasWidgetHidden(true);
   return {
@@ -107,6 +127,10 @@ export async function createAvatar(
     renderer,
     canvas,
     setBackground: (background) => renderer.setBackground(background),
+    setClothes: (color) => renderer.setClothes(color),
+    setNotice: (text) => renderer.setNotice(text),
+    setSupersample: (scale) => renderer.setSupersample(scale),
+    prefetch: (gloss) => renderer.prefetch(gloss),
     dispose: () => renderer.dispose(),
   };
 }

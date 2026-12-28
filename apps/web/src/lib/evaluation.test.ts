@@ -28,6 +28,10 @@ describe("DEFAULT_SENTENCES", () => {
         "pergunta-qu",
         "negacao",
         "emocao",
+        "condicao",
+        "lugar",
+        "evento",
+        "quem-faz",
       ]),
     );
   });

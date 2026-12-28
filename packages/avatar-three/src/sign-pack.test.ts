@@ -1,4 +1,10 @@
-import { AnimationClip, Quaternion, Vector3, VectorKeyframeTrack } from "three";
+import {
+  AnimationClip,
+  Quaternion,
+  QuaternionKeyframeTrack,
+  Vector3,
+  VectorKeyframeTrack,
+} from "three";
 import { describe, expect, it } from "vitest";
 import { type Pose, SignClip, SignPack } from "./sign-pack";
 
@@ -109,5 +115,69 @@ describe("SignClip com expressões", () => {
     sign.sampleFace(1, 0.8, face);
     expect(face.get("smile")).toBeCloseTo(1);
     expect(sign.sampleFace(0, 0, new Map()).size).toBe(0);
+  });
+});
+
+describe("mão principal", () => {
+  const turn = (axis: Vector3, angle: number) => new Quaternion().setFromAxisAngle(axis, angle);
+  /** Clipe em que só o braço esquerdo se mexe, com um contato da mão esquerda no rosto. */
+  const leftClip = () => {
+    const z = new Vector3(0, 0, 1);
+    const y = new Vector3(0, 1, 0);
+    const quats = [turn(z, -1.2), turn(z, -0.4).multiply(turn(y, 0.5))];
+    return new AnimationClip("OI", 1, [
+      new QuaternionKeyframeTrack(
+        "leftUpperArm.quaternion",
+        [0, 1],
+        quats.flatMap((q) => q.toArray()),
+      ),
+      new VectorKeyframeTrack("contact_left_face_indexTip.position", [0], [0.4, 0.1, 0.2]),
+      new VectorKeyframeTrack("contact_left_face_indexTip.scale", [0], [1, 1, 1]),
+    ]);
+  };
+  const pack = async (name: string, dominant?: "left" | "right") => {
+    const manifest = {
+      format: "autolibras-sign-pack",
+      version: 1,
+      skeleton: "vrm-humanoid",
+      license: "GPL-3.0-only",
+      rest: null,
+      signs: { [name]: { file: "x.glb", duration: 1, strokeStart: 0, strokeEnd: 1 } },
+    };
+    const signs = new SignPack("http://sinais.local/BR", {
+      dominant,
+      fetch: (async (url: string) =>
+        url.endsWith("manifest.json")
+          ? new Response(JSON.stringify(manifest))
+          : new Response(new ArrayBuffer(8))) as unknown as typeof fetch,
+      parse: async () => [leftClip()],
+    });
+    await signs.load();
+    return signs.clip(name);
+  };
+
+  it("espelha o sinal gravado com a outra mão", async () => {
+    const original = await pack("OI");
+    const mirrored = await pack("OI", "right");
+    expect(original.mirrored).toBe(false);
+    expect(mirrored.mirrored).toBe(true);
+    const a = original.sample(1, new Map()).get("leftUpperArm") as Quaternion;
+    const b = mirrored.sample(1, new Map()).get("rightUpperArm") as Quaternion;
+    // O braço espelhado aponta para o ponto simétrico em relação ao meio do corpo.
+    const from = new Vector3(1, 0.2, 0.3).applyQuaternion(a);
+    const to = new Vector3(-1, 0.2, 0.3).applyQuaternion(b);
+    expect(to.x).toBeCloseTo(-from.x, 5);
+    expect(to.y).toBeCloseTo(from.y, 5);
+    expect(to.z).toBeCloseTo(from.z, 5);
+    const [contact] = mirrored.sampleContacts(0, 1, []);
+    expect(contact?.side).toBe("right");
+    expect(contact?.offset.x).toBeCloseTo(-0.4, 5);
+    expect(mirrored.tempo?.travel.right).toBeGreaterThan(mirrored.tempo?.travel.left ?? 1);
+  });
+
+  it("não mexe quando o lado faz parte do sentido, nem no sinal da mão certa", async () => {
+    expect((await pack("ESQUERDA", "right")).mirrored).toBe(false);
+    expect((await pack("CORAÇÃO", "right")).mirrored).toBe(false);
+    expect((await pack("OI", "left")).mirrored).toBe(false);
   });
 });

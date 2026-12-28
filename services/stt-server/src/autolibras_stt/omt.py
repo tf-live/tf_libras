@@ -18,7 +18,10 @@ import numpy as np
 log = logging.getLogger("tf_libras.omt")
 
 VIDEO, BGRA, ALPHA, PREMULTIPLIED = 2, 0x41524742, 2, 4
-WIDTH, HEIGHT, FPS = 720, 960, 30
+# Janela de Libras: da cintura para cima, com folga para os braços abertos. A segunda medida
+# é a do modo leve, para computador sem placa de vídeo.
+SIZES = {w * h * 4: (w, h) for w, h in ((1280, 1080), (640, 540))}
+FULL_RATE, LOW_RATE = 60, 30
 
 
 class Frame(c.Structure):
@@ -79,16 +82,17 @@ def load(folder: Path) -> c.CDLL:
 
 def to_bgra(rgba: bytes) -> np.ndarray:
     """O WebGL entrega RGBA de baixo para cima; o OMT quer BGRA de cima para baixo."""
-    x = np.frombuffer(rgba, dtype="<u4").reshape(HEIGHT, WIDTH)[::-1]
+    if len(rgba) not in SIZES:
+        raise ValueError("Quadro de tamanho inesperado")
+    width, height = SIZES[len(rgba)]
+    x = np.frombuffer(rgba, dtype="<u4").reshape(height, width)[::-1]
     # Troca vermelho e azul em blocos de 32 bits: bem mais rápido que por canal.
     swapped = (x & 0xFF00FF00) | ((x & 0xFF) << 16) | ((x >> 16) & 0xFF)
-    return swapped.view(np.uint8).reshape(HEIGHT, WIDTH, 4)
+    return swapped.view(np.uint8).reshape(height, width, 4)
 
 
 class OmtOutput:
-    """Repete o último quadro a 30 por segundo. Sem quadros novos, fica transparente."""
-
-    SIZE = WIDTH * HEIGHT * 4
+    """Repete o último quadro num ritmo fixo. Sem quadros novos, fica transparente."""
 
     def __init__(self, folder: Path, name: str = "TF Libras", stale_s: float = 2.0) -> None:
         self.error: str | None = None
@@ -96,9 +100,9 @@ class OmtOutput:
         self.connections = 0
         self.sent = 0
         self.visible = True
+        self.rate = FULL_RATE
         self._stale = stale_s
-        self._blank = np.zeros((HEIGHT, WIDTH, 4), dtype=np.uint8)
-        self._latest = self._blank
+        self._latest = np.zeros((1080, 1280, 4), dtype=np.uint8)
         self._received_at = 0.0
         self._times: list[float] = []
         self._stop = threading.Event()
@@ -109,8 +113,6 @@ class OmtOutput:
         self._thread.start()
 
     def push(self, rgba: bytes) -> None:
-        if len(rgba) != self.SIZE:
-            raise ValueError("Quadro de tamanho inesperado")
         self._latest = to_bgra(rgba)
         now = time.monotonic()
         self._received_at = now
@@ -126,7 +128,9 @@ class OmtOutput:
         return round(sum(now - t < 2.0 for t in self._times) / 2.0, 1)
 
     def status(self) -> dict[str, object]:
+        height, width = self._latest.shape[:2]
         return {
+            "tamanho": f"{width} × {height}",
             "ativa": self._thread.is_alive() and self.error is None,
             "erro": self.error,
             "nome": self.address or self._name,
@@ -146,21 +150,30 @@ class OmtOutput:
             lib.omt_send_getaddress(sender, text, 1024)
             self.address = text.value.decode("utf-8", "replace")
             log.info("Saída OMT: %s", self.address)
-            mark = time.monotonic()
+            mark, blank, shape = time.monotonic(), self._latest * 0, self._latest.shape
             while not self._stop.is_set():
-                image = self._latest if self.fresh and self.visible else self._blank
+                latest, rate = self._latest, self.rate
+                if latest.shape != shape:
+                    # Mudou para o modo leve: abre a saída de novo, no tamanho certo.
+                    lib.omt_send_destroy(sender)
+                    sender = lib.omt_send_create(self._name.encode(), 100)
+                    if not sender:
+                        raise OSError("o OMT não abriu a saída")
+                    blank, shape = latest * 0, latest.shape
+                image = latest if self.fresh and self.visible else blank
+                height, width = shape[:2]
                 frame = Frame(
                     Type=VIDEO,
                     # -1: o OMT marca a hora e segura o ritmo.
                     Timestamp=-1,
                     Codec=BGRA,
-                    Width=WIDTH,
-                    Height=HEIGHT,
-                    Stride=WIDTH * 4,
+                    Width=width,
+                    Height=height,
+                    Stride=width * 4,
                     Flags=ALPHA | PREMULTIPLIED,
-                    FrameRateN=FPS,
+                    FrameRateN=rate,
                     FrameRateD=1,
-                    AspectRatio=WIDTH / HEIGHT,
+                    AspectRatio=width / height,
                     ColorSpace=709,
                     Data=image.ctypes.data,
                     DataLength=image.nbytes,
@@ -168,9 +181,9 @@ class OmtOutput:
                 lib.omt_send(sender, c.byref(frame))
                 self.sent += 1
                 self.connections = lib.omt_send_connections(sender)
-                # Quem segura o ritmo é o OMT. Se 30 quadros saem em menos de meio segundo, a
+                # Quem segura o ritmo é o OMT. Se um segundo de quadros sai em menos da metade, a
                 # codificação está falhando: avisa e segura aqui, para não gastar o processador.
-                if self.sent % FPS == 0:
+                if self.sent % rate == 0:
                     spent = time.monotonic() - mark
                     failing = spent < 0.5
                     self.error = "o OMT não está codificando o vídeo" if failing else None

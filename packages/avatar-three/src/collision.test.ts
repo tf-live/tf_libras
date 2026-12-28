@@ -8,6 +8,7 @@ import {
   measurePenetration,
   resolveCollisions,
   type SlicedVolume,
+  SteadyHands,
   slicedField,
   softPush,
   VolumeFrames,
@@ -286,6 +287,29 @@ describe("resolveCollisions", () => {
     expect(report.swivel.right).toBeLessThanOrEqual(0.3 + 1e-9);
     expect(forearm()).toBeLessThan(0.003);
     expect(world(bone, "rightHand").distanceTo(target)).toBeLessThan(1e-3);
+  });
+
+  it("anda aos poucos quando a saída troca de lado de um quadro para o outro", () => {
+    const { bone } = setup();
+    solveArm(bone, "right", new Vector3(-0.1, 1.2, 0.35));
+    const steady = new SteadyHands();
+    const place = (y: number) => {
+      solveArm(bone, "right", new Vector3(-0.1, 1.2, 0.35));
+      const before = steady.before(bone);
+      // A correção pede 10 cm para um lado e, no quadro seguinte, 10 cm para o outro.
+      solveArm(bone, "right", new Vector3(-0.1, 1.2 + y, 0.35));
+      steady.apply(bone, before, 1 / 60);
+      return world(bone, "rightHand").y - 1.2;
+    };
+    for (let i = 0; i < 60; i++) place(-0.1);
+    expect(place(-0.1)).toBeCloseTo(-0.1, 2);
+    let last = place(-0.1);
+    for (let i = 0; i < 30; i++) {
+      const now = place(0.1);
+      expect(Math.abs(now - last)).toBeLessThan(0.025);
+      last = now;
+    }
+    expect(last).toBeCloseTo(0.1, 2);
   });
 
   it("não faz nada sem volumes", () => {

@@ -162,7 +162,11 @@ describe("SignClip com contatos", () => {
     const node = "contact_left_hand_middleTip_thumbTip";
     const clip = new AnimationClip("CASA", 1, [
       new VectorKeyframeTrack(`${node}.position`, [0, 1], [0, 0, 0, 2, 4, 6]),
-      new VectorKeyframeTrack(`${node}.scale`, [0, 1], [0, 0, 0, 1, 1, 1]),
+      new VectorKeyframeTrack(
+        `${node}.scale`,
+        [0, 0.1, 1],
+        [0, 0, 0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+      ),
     ]);
     const sign = new SignClip("CASA", clip);
     expect(sign.hasContacts).toBe(true);
@@ -173,8 +177,31 @@ describe("SignClip com contatos", () => {
       anchor: "hand",
       point: "middleTip",
       other: "thumbTip",
-      weight: 0.25,
     });
+    expect(contact?.weight).toBeCloseTo(0.25, 5);
     expect(contact?.offset.toArray()).toEqual([1, 2, 3]);
+  });
+
+  it("não solta e pega de novo entre duas passadas rápidas, e entra aos poucos", () => {
+    const node = "contact_right_face_indexTip";
+    // Dedo passando duas vezes na frente do queixo: liga e desliga em um quadro.
+    const times = [0, 0.3, 0.33, 0.5, 0.53, 0.65, 0.68, 0.85, 0.88, 1.2];
+    const weights = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0];
+    const clip = new AnimationClip("NÃO", 1.2, [
+      new VectorKeyframeTrack(`${node}.position`, [0, 1.2], [0, 0, 1, 0, 0, 1]),
+      new VectorKeyframeTrack(
+        `${node}.scale`,
+        times,
+        weights.flatMap((w) => [w, w, w]),
+      ),
+    ]);
+    const sign = new SignClip("NÃO", clip);
+    const at = (t: number) => sign.sampleContacts(t, 1, [])[0]?.weight ?? 0;
+    expect(at(0.59)).toBeGreaterThan(0.9);
+    expect(at(0)).toBe(0);
+    expect(at(1.2)).toBe(0);
+    let step = 0;
+    for (let t = 0; t < 1.2; t += 1 / 60) step = Math.max(step, Math.abs(at(t + 1 / 60) - at(t)));
+    expect(step).toBeLessThan(0.2);
   });
 });

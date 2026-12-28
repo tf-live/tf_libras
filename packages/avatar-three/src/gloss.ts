@@ -1,6 +1,23 @@
 /** Marcadores de frase que o VLibras e as regras locais acrescentam à glosa. */
 export type SentenceMarker = "PONTO" | "INTERROGAÇÃO" | "EXCLAMAÇÃO";
 
+/** Fim da condição, no meio da frase: `SE CHOVER [CONDIÇÃO] FESTA CANCELAR`. */
+const CONDITION_MARKER = "CONDIÇÃO";
+
+/** Sinais que já negam sozinhos: o rosto e a cabeça negam junto. */
+const NEGATIVE_SIGNS = new Set([
+  "NÃO",
+  "NUNCA",
+  "JAMAIS",
+  "NINGUÉM",
+  "NADA",
+  "NENHUM",
+  "NENHUMA",
+  "AINDA_NÃO",
+  "CABER_NÃO",
+  "DAR_NÃO",
+]);
+
 export interface SignToken {
   kind: "sign";
   /** Token como veio na glosa (em maiúsculas). */
@@ -9,7 +26,7 @@ export interface SignToken {
   base: string;
   /** Sufixo `(+)`: intensidade. */
   intense: boolean;
-  /** Negação incorporada (`NÃO_GOSTAR`) ou o próprio sinal `NÃO`. */
+  /** Negação incorporada (`NÃO_GOSTAR`), o próprio `NÃO` ou um sinal negativo (`NUNCA`). */
   negated: boolean;
 }
 
@@ -26,6 +43,8 @@ export type SentenceType = "statement" | "question" | "whQuestion" | "exclamatio
 export interface GlossSentence {
   signs: SignToken[];
   type: SentenceType;
+  /** Quantos sinais do começo formam a condição ("se chover"). */
+  condition?: number;
 }
 
 /** Sinais interrogativos: com eles, a pergunta usa sobrancelhas franzidas, não erguidas. */
@@ -68,7 +87,7 @@ export function tokenize(gloss: string): GlossToken[] {
     const amp = base.indexOf("&");
     if (amp > 0) base = base.slice(0, amp);
     if (!base) continue;
-    const negated = base === "NÃO" || base.startsWith("NÃO_");
+    const negated = NEGATIVE_SIGNS.has(base) || base.startsWith("NÃO_");
     tokens.push({ kind: "sign", raw: piece, base, intense, negated });
   }
   return tokens;
@@ -78,6 +97,7 @@ export function tokenize(gloss: string): GlossToken[] {
 export function parseGloss(gloss: string): GlossSentence[] {
   const sentences: GlossSentence[] = [];
   let signs: SignToken[] = [];
+  let condition: number | undefined;
   const close = (marker?: string) => {
     if (signs.length === 0) return;
     let type: SentenceType = "statement";
@@ -86,11 +106,13 @@ export function parseGloss(gloss: string): GlossSentence[] {
     } else if (marker === "EXCLAMAÇÃO") {
       type = "exclamation";
     }
-    sentences.push({ signs, type });
+    sentences.push(condition ? { signs, type, condition } : { signs, type });
     signs = [];
+    condition = undefined;
   };
   for (const token of tokenize(gloss)) {
-    if (token.kind === "marker") close(token.marker);
+    if (token.kind === "marker" && token.marker === CONDITION_MARKER) condition = signs.length;
+    else if (token.kind === "marker") close(token.marker);
     else signs.push(token);
   }
   close();

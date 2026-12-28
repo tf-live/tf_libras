@@ -28,7 +28,7 @@ export default defineConfig({
       // `assista.html` é a demonstração do "closed signing" num player de vídeo;
       // `feedback.html` é o formulário em que o público avalia a tradução;
       // `como-usar.html` é o guia técnico.
-      input: { painel: "painel.html", janela: "janela.html" },
+      input: { painel: "painel.html", janela: "janela.html", avaliacao: "avaliacao.html" },
       // Mantém as exportações da biblioteca (num build de app elas seriam removidas).
       preserveEntrySignatures: "exports-only",
       output: {

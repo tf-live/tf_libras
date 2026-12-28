@@ -1,6 +1,7 @@
 import {
   type AnimationClip,
   type Interpolant,
+  LinearInterpolant,
   Quaternion,
   QuaternionKeyframeTrack,
   Vector3,
@@ -8,6 +9,7 @@ import {
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { ContactAnchor, ContactSample, HandPoint, HandSide } from "./contacts";
+import { blur, ClipTempo } from "./tempo";
 import type { SignCatalog, SignInfo } from "./timeline";
 
 /** Pose: rotação local de cada osso humanoide normalizado do VRM. */
@@ -50,11 +52,77 @@ interface ContactChannel {
   weight?: Interpolant;
 }
 
+/** Quanto um contato avança sobre a pausa entre dois toques, e em quanto tempo entra e sai (s). */
+const CONTACT_WIDEN = 0.1;
+const CONTACT_RAMP = 0.12;
+const CONTACT_STEP = 1 / 60;
+
+/**
+ * O conversor liga o contato quando a mão chega perto do rosto e o desliga quando ela se
+ * afasta, em um ou dois quadros. Num NÃO, em que o dedo passa várias vezes na frente do
+ * queixo, isso fazia a mão pular para a frente a cada passada. Dentro do trecho gravado, a
+ * posição da mão em relação ao rosto existe quadro a quadro: o contato pode durar entre uma
+ * passada e outra, e entrar e sair aos poucos, sem mudar o lugar do sinal.
+ */
+function softContact(track: VectorKeyframeTrack): Interpolant {
+  const source = track.InterpolantFactoryMethodLinear();
+  const [first, last] = [track.times[0] ?? 0, track.times.at(-1) ?? 0];
+  // Um peso só, o mesmo no clipe inteiro: não há entrada nem saída para suavizar.
+  if (last <= first) return source;
+  const count = Math.max(2, Math.ceil((last - first) / CONTACT_STEP) + 1);
+  const reach = Math.round(CONTACT_WIDEN / CONTACT_STEP);
+  const times = Float32Array.from({ length: count }, (_, i) =>
+    Math.min(last, first + i * CONTACT_STEP),
+  );
+  const raw = Float32Array.from(times, (t) => source.evaluate(t)[0] ?? 0);
+  const wide = raw.map((_, i) => Math.max(...raw.subarray(Math.max(0, i - reach), i + reach + 1)));
+  // Contato que já começa ou ainda termina ligado continua assim; os outros têm rampa.
+  const edge = (weight: number, seconds: number) =>
+    weight > 0.5 ? 1 : Math.min(1, seconds / Math.min(CONTACT_RAMP, (last - first) / 3));
+  const soft = blur(wide, Math.round(CONTACT_RAMP / CONTACT_STEP / 2)).map((w, i) => {
+    const t = times[i] ?? 0;
+    const u = Math.min(edge(raw[0] ?? 0, t - first), edge(raw.at(-1) ?? 0, last - t));
+    return w * u * u * (3 - 2 * u);
+  });
+  return new LinearInterpolant(times, soft, 1, new Float32Array(1));
+}
+
+/**
+ * Sinais em que o lado é o próprio sentido, ou que apontam para um órgão de um lado só.
+ * Estes nunca são espelhados.
+ */
+const SIDE_MATTERS =
+  /ESQUERD|DIREIT|DESTRO|CANHOT|LESTE|OESTE|CORAÇÃO|CARDÍAC|CARDIO|FÍGADO|HEPAT|BAÇO|APÊNDICE/;
+
+/** Quantas vezes mais a outra mão precisa andar para o sinal contar como feito com ela. */
+const DOMINANCE_RATIO = 2;
+/** Diferença mínima do caminho das duas mãos (m). */
+const DOMINANCE_MARGIN = 0.05;
+
+/** O sinal foi gravado por um sinalizante que usou a outra mão como principal? */
+export function needsMirror(name: string, tempo: ClipTempo, dominant: HandSide): boolean {
+  if (SIDE_MATTERS.test(name)) return false;
+  const other = dominant === "right" ? "left" : "right";
+  if (tempo.passive.includes(other)) return false;
+  if (tempo.passive.includes(dominant)) return true;
+  return tempo.travel[other] > DOMINANCE_RATIO * tempo.travel[dominant] + DOMINANCE_MARGIN;
+}
+
+function mirrorBone(name: string): string {
+  if (name.startsWith("left")) return `right${name.slice(4)}`;
+  if (name.startsWith("right")) return `left${name.slice(5)}`;
+  return name;
+}
+
 /** Clipe de um sinal, amostrável em qualquer instante. */
 export class SignClip {
   readonly name: string;
   readonly duration: number;
-  readonly #tracks: Array<{ bone: string; interpolant: Interpolant }> = [];
+  /** Ritmo de conversa, medido quando o clipe entra no pacote. */
+  tempo?: ClipTempo;
+  /** Troca as mãos de lado, como num espelho. */
+  mirrored = false;
+  readonly #tracks: Array<{ bone: string; mirror: string; interpolant: Interpolant }> = [];
   readonly #contacts = new Map<string, ContactChannel>();
   readonly #face: Array<{ channel: FaceChannel; interpolant: Interpolant }> = [];
 
@@ -84,7 +152,8 @@ export class SignClip {
       }
       // Na trilha de quaternion, o interpolante "linear" do three.js faz slerp.
       const interpolant = track.InterpolantFactoryMethodLinear();
-      this.#tracks.push({ bone: track.name.slice(0, dot), interpolant });
+      const bone = track.name.slice(0, dot);
+      this.#tracks.push({ bone, mirror: mirrorBone(bone), interpolant });
     }
   }
 
@@ -101,13 +170,12 @@ export class SignClip {
       };
       this.#contacts.set(node, channel);
     }
-    const interpolant = track.InterpolantFactoryMethodLinear();
-    if (property === "position") channel.offset = interpolant;
-    else if (property === "scale") channel.weight = interpolant;
+    if (property === "position") channel.offset = track.InterpolantFactoryMethodLinear();
+    else if (property === "scale") channel.weight = softContact(track);
   }
 
   get bones(): string[] {
-    return this.#tracks.map((t) => t.bone);
+    return this.#tracks.map((t) => (this.mirrored ? t.mirror : t.bone));
   }
 
   get hasContacts(): boolean {
@@ -146,12 +214,13 @@ export class SignClip {
       const w = (channel.weight.evaluate(t)[0] ?? 0) * weight;
       if (w <= 1e-3) continue;
       const o = channel.offset.evaluate(t);
+      const other = channel.side === "left" ? "right" : "left";
       out.push({
-        side: channel.side,
+        side: this.mirrored ? other : channel.side,
         anchor: channel.anchor,
         point: channel.point,
         other: channel.other,
-        offset: new Vector3(o[0], o[1], o[2]),
+        offset: new Vector3((this.mirrored ? -1 : 1) * (o[0] ?? 0), o[1], o[2]),
         weight: w,
       });
     }
@@ -161,14 +230,17 @@ export class SignClip {
   /** Escreve em `out` a pose do clipe no instante `time` (limitado à duração). */
   sample(time: number, out: Pose): Pose {
     const t = Math.min(Math.max(time, 0), this.duration);
-    for (const { bone, interpolant } of this.#tracks) {
-      const v = interpolant.evaluate(t);
+    const flip = this.mirrored ? -1 : 1;
+    for (const track of this.#tracks) {
+      const bone = this.mirrored ? track.mirror : track.bone;
+      const v = track.interpolant.evaluate(t);
       let q = out.get(bone);
       if (!q) {
         q = new Quaternion();
         out.set(bone, q);
       }
-      q.set(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0, v[3] ?? 1).normalize();
+      // Espelhar pelo plano do meio do corpo inverte os giros em volta de Y e de Z.
+      q.set(v[0] ?? 0, flip * (v[1] ?? 0), flip * (v[2] ?? 0), v[3] ?? 1).normalize();
     }
     return out;
   }
@@ -190,6 +262,12 @@ export type ClipParser = (data: ArrayBuffer, name: string) => Promise<AnimationC
 export interface SignPackOptions {
   fetch?: typeof fetch;
   parse?: ClipParser;
+  /**
+   * Mão principal de quem sinaliza. O pacote junta gravações de pessoas diferentes, e em
+   * uns 8% dos sinais a mão principal é a esquerda. Uma pessoa só não troca de mão de um
+   * sinal para o outro: com esta opção, esses sinais são espelhados.
+   */
+  dominant?: HandSide;
 }
 
 async function parseWithGltfLoader(data: ArrayBuffer): Promise<AnimationClip[]> {
@@ -205,13 +283,16 @@ export class SignPack implements SignCatalog {
   readonly baseUrl: string;
   readonly #fetch: typeof fetch;
   readonly #parse: ClipParser;
+  readonly #dominant: HandSide | undefined;
   #manifest?: SignPackManifest;
   readonly #clips = new Map<string, Promise<SignClip>>();
+  readonly #tempos = new Map<string, ClipTempo>();
 
   constructor(baseUrl: string, options: SignPackOptions = {}) {
     this.baseUrl = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
     this.#fetch = options.fetch ?? ((input, init) => fetch(input, init));
     this.#parse = options.parse ?? parseWithGltfLoader;
+    this.#dominant = options.dominant;
   }
 
   get manifest(): SignPackManifest {
@@ -246,6 +327,11 @@ export class SignPack implements SignCatalog {
     return this.#manifest?.signs[name];
   }
 
+  /** Ritmo do sinal, se o clipe já foi baixado. */
+  tempo(name: string): ClipTempo | undefined {
+    return this.#tempos.get(name);
+  }
+
   /** Baixa e decodifica o clipe (uma vez só por sinal). */
   clip(name: string): Promise<SignClip> {
     let pending = this.#clips.get(name);
@@ -265,6 +351,16 @@ export class SignPack implements SignCatalog {
     if (!response.ok) throw new Error(`Falha ao baixar o sinal ${name} (${response.status})`);
     const [clip] = await this.#parse(await response.arrayBuffer(), name);
     if (!clip) throw new Error(`O arquivo do sinal ${name} não tem animação`);
-    return new SignClip(name, clip);
+    const sign = new SignClip(name, clip);
+    sign.tempo = new ClipTempo((t, out) => sign.sample(t, out), sign.duration, [
+      entry.strokeStart,
+      entry.strokeEnd,
+    ]);
+    if (this.#dominant && needsMirror(name, sign.tempo, this.#dominant)) {
+      sign.mirrored = true;
+      sign.tempo.swapSides();
+    }
+    this.#tempos.set(name, sign.tempo);
+    return sign;
   }
 }

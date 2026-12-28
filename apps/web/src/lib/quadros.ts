@@ -2,18 +2,35 @@
  * Lê os quadros do avatar e manda para a saída de rede do programa. A leitura é
  * assíncrona (PBO + fence): não segura a placa de vídeo nem a animação.
  */
-const WIDTH = 720;
-const HEIGHT = 960;
-const SIZE = WIDTH * HEIGHT * 4;
-const INTERVAL = 1000 / 30;
+
+/** Tamanhos que o programa aceita (`SIZES`, em `omt.py`). */
+export const FULL_SIZE = [1280, 1080] as const;
+export const LIGHT_SIZE = [640, 540] as const;
+
+/** Quadros lidos e ainda não entregues: mais que isso, a placa está atrasada. */
+const MAX_PENDING = 3;
 
 export class FrameSender {
+  readonly width: number;
+  readonly height: number;
+  readonly #size: number;
   readonly #worker = new Worker(new URL("./quadros-worker.ts", import.meta.url), {
     type: "module",
   });
+  #interval = 1000 / 60;
   #next = 0;
   #pending: Array<{ buffer: WebGLBuffer; sync: WebGLSync }> = [];
   #free: WebGLBuffer[] = [];
+
+  constructor(light: boolean) {
+    [this.width, this.height] = light ? LIGHT_SIZE : FULL_SIZE;
+    this.#size = this.width * this.height * 4;
+  }
+
+  /** Quadros por segundo. */
+  setRate(rate: number): void {
+    this.#interval = 1000 / Math.min(60, Math.max(10, rate));
+  }
 
   /**
    * Hora de desenhar? Numa página escondida o navegador não segura o ritmo: sem esperar
@@ -24,20 +41,20 @@ export class FrameSender {
     if (!gl) return true;
     this.#collect(gl);
     const now = performance.now();
-    if (now < this.#next || this.#pending.length >= 2) return false;
+    if (now < this.#next - 1 || this.#pending.length >= MAX_PENDING) return false;
     // Mantém o ritmo médio; depois de um engasgo, recomeça do agora.
-    this.#next = Math.max(this.#next + INTERVAL, now - INTERVAL);
+    this.#next = Math.max(this.#next + this.#interval, now - this.#interval);
     return true;
   }
 
   capture(canvas: HTMLCanvasElement): void {
     const gl = canvas.getContext("webgl2");
-    if (!gl || canvas.width !== WIDTH || canvas.height !== HEIGHT) return;
+    if (!gl || canvas.width !== this.width || canvas.height !== this.height) return;
     const buffer = this.#free.pop() ?? gl.createBuffer();
     if (!buffer) return;
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
-    gl.bufferData(gl.PIXEL_PACK_BUFFER, SIZE, gl.STREAM_READ);
-    gl.readPixels(0, 0, WIDTH, HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, this.#size, gl.STREAM_READ);
+    gl.readPixels(0, 0, this.width, this.height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (sync) this.#pending.push({ buffer, sync });
@@ -51,7 +68,7 @@ export class FrameSender {
       if (state === gl.TIMEOUT_EXPIRED) return;
       this.#pending.shift();
       gl.deleteSync(sync);
-      const pixels = new Uint8Array(SIZE);
+      const pixels = new Uint8Array(this.#size);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);

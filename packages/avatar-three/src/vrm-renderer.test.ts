@@ -431,6 +431,27 @@ describe("VrmRenderer (contrato do AvatarRenderer)", () => {
     await play;
   });
 
+  it("solta o contato aos poucos depois do fim da frase", async () => {
+    const { stage, renderer } = await setup();
+    const done = renderer.play("EU");
+    await flush();
+    const weight = () => stage.last.contacts[0]?.weight ?? 0;
+    let last = 0;
+    let largest = 0;
+    let finished = false;
+    void done.then(() => {
+      finished = true;
+    });
+    for (let i = 0; i < 240; i++) {
+      await stage.advance(1 / 60);
+      if (finished) largest = Math.max(largest, last - weight());
+      last = weight();
+    }
+    expect(finished).toBe(true);
+    expect(last).toBe(0);
+    expect(largest).toBeGreaterThan(0);
+    expect(largest).toBeLessThan(0.08);
+  });
   it("liga e desliga a correção de colisões do palco", async () => {
     const { stage, renderer } = await setup();
     renderer.setCollisions(false);
