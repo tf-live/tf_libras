@@ -18,6 +18,8 @@ import type { Pose } from "./sign-pack";
 const SIDES: HandSide[] = ["left", "right"];
 const DEG = Math.PI / 180;
 const X = new Vector3(1, 0, 0);
+const Y = new Vector3(0, 1, 0);
+const Z = new Vector3(0, 0, 1);
 const IDENTITY = new Quaternion();
 
 /** Inclinação natural do pescoço e da cabeça de quem olha para a câmera (rad, para a frente). */
@@ -53,7 +55,28 @@ const SPINE_SHARE: Array<[string, number]> = [
 
 /** Rapidez da resposta (rad/s): o ombro vai com o braço, o tronco chega um pouco depois. */
 const CLAVICLE_RATE = 16;
-const TRUNK_RATE = 5.5;
+const TRUNK_RATE = 4;
+
+/**
+ * Mão que espera enquanto a outra sinaliza: sai de cima da outra, encosta na barriga e fecha
+ * os dedos até a metade, como toda mão solta. Quanto cada junta fecha a mais, do indicador ao
+ * mínimo (graus: base, meio e ponta).
+ */
+const LOOSE_CURL: Array<[number, number, number]> = [
+  [12, 20, 9],
+  [17, 23, 10],
+  [21, 24, 10],
+  [23, 24, 10],
+];
+/** Para onde ela vai (m, na direção do próprio lado, para cima e para a frente) e quanto vira. */
+const LOOSE_SHIFT = new Vector3(0.012, -0.004, -0.024);
+const LOOSE_TURN = 9 * DEG;
+/** A cada tanto ela se ajeita: nunca fica igual por mais de uns segundos (s). */
+const SETTLE_EVERY = 2.6;
+const SETTLE_SPREAD = 3.2;
+/** A que distância do descanso a mão ainda conta como parada (m). */
+const REST_NEAR = 0.05;
+const REST_FAR = 0.16;
 
 /** Parte da torção que fica em cada osso: a palma vira ao longo do antebraço, não no punho. */
 const UPPER_TWIST = 0.35;
@@ -108,6 +131,40 @@ export function armBones(side: HandSide): string[] {
   return bones;
 }
 
+/** Jeito em que a mão que espera está agora: cada valor persegue um alvo que muda. */
+class LooseHand {
+  readonly #curl = new Follower(3.4);
+  readonly #across = new Follower(2.6);
+  readonly #height = new Follower(2.6);
+  readonly #roll = new Follower(2.8);
+  readonly #pitch = new Follower(2.8);
+  readonly weight = new Follower(9);
+  #targets = [0, 0, 0, 0, 0];
+  #next = 0;
+
+  /** `free` vai de 0 (sinalizando, ou com a outra por cima) a 1 (esperando sozinha). */
+  step(free: number, dt: number) {
+    const before = this.weight.value;
+    const weight = this.weight.step(free, dt);
+    this.#next -= dt;
+    // Cada vez que ela volta a esperar, para de um jeito.
+    if (this.#next <= 0 || (before < 0.05 && weight >= 0.05)) {
+      this.#next = SETTLE_EVERY + Math.random() * SETTLE_SPREAD;
+      const any = () => 2 * Math.random() - 1;
+      this.#targets = [0.24 * any(), 0.017 * any(), 0.01 * any(), 6 * DEG * any(), 5 * DEG * any()];
+    }
+    const [curl = 0, across = 0, height = 0, roll = 0, pitch = 0] = this.#targets;
+    return {
+      weight,
+      curl: 1 + this.#curl.step(curl, dt),
+      across: this.#across.step(across, dt),
+      height: this.#height.step(height, dt),
+      roll: this.#roll.step(roll, dt),
+      pitch: this.#pitch.step(pitch, dt),
+    };
+  }
+}
+
 interface TwistChain {
   axis: Vector3;
   /** Osso, rotação de repouso no mundo do pai e rotação local de repouso. */
@@ -123,6 +180,7 @@ export class LivingBody {
   readonly #roll = new Follower(TRUNK_RATE);
   readonly #lift = { left: new Follower(CLAVICLE_RATE), right: new Follower(CLAVICLE_RATE) };
   readonly #reach = { left: new Follower(CLAVICLE_RATE), right: new Follower(CLAVICLE_RATE) };
+  readonly #loose = { left: new LooseHand(), right: new LooseHand() };
   readonly #upper = new Map<HandSide, TwistChain>();
   readonly #fore = new Map<HandSide, TwistChain>();
   /** Correções de postura do pescoço e da cabeça (aplicadas antes da rotação do sinal). */
@@ -236,6 +294,64 @@ export class LivingBody {
     this.#trunk(dt);
     for (const side of SIDES) this.#shoulder(side, dt);
     root.updateMatrixWorld(true);
+    this.#waiting(dt);
+    root.updateMatrixWorld(true);
+  }
+
+  /** Quanto cada mão está longe do descanso (0 parada, 1 sinalizando). */
+  #busy(side: HandSide): number {
+    const wrist = this.#bone(`${side}Hand`)?.getWorldPosition(new Vector3());
+    const rest = this.#restWrist[side];
+    if (!wrist || !rest) return 1;
+    return smooth(REST_NEAR, REST_FAR, wrist.distanceTo(rest) / this.#scale);
+  }
+
+  /** A mão que espera relaxa, encosta na barriga e se ajeita de vez em quando. */
+  #waiting(dt: number): void {
+    const busy = { left: this.#busy("left"), right: this.#busy("right") };
+    for (const side of SIDES) {
+      const other = side === "left" ? "right" : "left";
+      const now = this.#loose[side].step((1 - busy[side]) * busy[other], dt);
+      const hand = this.#bone(`${side}Hand`);
+      if (!hand || now.weight < 0.01) continue;
+      const w = now.weight;
+      const sign = side === "left" ? 1 : -1;
+      const world = hand.getWorldQuaternion(new Quaternion());
+      const shift = LOOSE_SHIFT.clone();
+      shift.x = sign * (shift.x + now.across);
+      shift.y += now.height;
+      solveArm(
+        this.#bone,
+        side,
+        hand.getWorldPosition(new Vector3()).addScaledVector(shift, w * this.#scale),
+      );
+      // Os dedos apontam um pouco para o corpo, acompanhando a barriga.
+      const turn = new Quaternion().setFromEuler(
+        new Euler(w * now.pitch, sign * w * (LOOSE_TURN + now.roll), sign * w * now.roll, "YXZ"),
+      );
+      const parent = hand.parent?.getWorldQuaternion(new Quaternion()) ?? new Quaternion();
+      hand.quaternion.copy(parent.invert().multiply(turn.multiply(world)));
+      ["Index", "Middle", "Ring", "Little"].forEach((finger, i) => {
+        ["Proximal", "Intermediate", "Distal"].forEach((joint, k) => {
+          const node = this.#bone(side + finger + joint);
+          if (!node) return;
+          this.#save(node);
+          // Cada dedo respira no próprio tempo.
+          const alive = 0.12 * drift(this.#time + 7 * i, 0.83 + 0.11 * i, 1.61, 0.37);
+          const angle = (LOOSE_CURL[i]?.[k] ?? 0) * DEG * w * (now.curl + alive);
+          node.quaternion.multiply(turnBy(Z, -sign * angle));
+        });
+      });
+      for (const [joint, degrees] of [
+        ["ThumbProximal", 9],
+        ["ThumbDistal", 14],
+      ] as const) {
+        const node = this.#bone(side + joint);
+        if (!node) continue;
+        this.#save(node);
+        node.quaternion.multiply(turnBy(Y, sign * degrees * DEG * w * now.curl));
+      }
+    }
   }
 
   /**
@@ -432,12 +548,12 @@ const REST_CURL: Record<HandSide, Array<[number, number, number]>> = {
     [22, 28, 14],
     [26, 30, 16],
   ],
-  // A da frente abraça a de trás.
+  // A da frente abraça a de trás, sem entrar nela.
   right: [
-    [16, 24, 14],
-    [22, 30, 16],
-    [27, 34, 18],
-    [31, 36, 20],
+    [11, 18, 11],
+    [17, 24, 13],
+    [23, 30, 16],
+    [28, 34, 18],
   ],
 };
 
@@ -490,7 +606,7 @@ function foldHands(
       new Vector3(
         base.x + sign * (front ? 0.088 : 0.074) * scale,
         base.y + (front ? 0.152 : 0.14) * scale,
-        base.z + (front ? 0.21 : 0.172) * scale,
+        base.z + (front ? 0.222 : 0.172) * scale,
       ),
     );
     setWorld(

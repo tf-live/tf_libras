@@ -24,7 +24,10 @@ import {
   SteadyHands,
 } from "./collision";
 import { applyContacts, type BoneLookup, type ContactReport, type ContactSample } from "./contacts";
+import { MotionFlow } from "./flow";
+import { JointShape, jointUniforms } from "./joints";
 import { addStudioLights, dressMesh, dyeClothes, Finish } from "./look";
+import { HandShade, livingShade } from "./shade";
 import type { Pose } from "./sign-pack";
 import type { AvatarStage } from "./vrm-renderer";
 
@@ -62,8 +65,8 @@ export interface ThreeVrmStageOptions {
  * Medido nos 23 mil sinais do pacote: 99% ficam a menos de 52 cm do centro e abaixo de
  * 1,78 m. Valores em metros, a partir da cabeça e do quadril.
  */
-const FRAME_ABOVE_HEAD = 0.3;
-const FRAME_ABOVE_HIPS = 0.02;
+const FRAME_ABOVE_HEAD = 0.277;
+const FRAME_ABOVE_HIPS = -0.008;
 const FRAME_WIDTH = 1.1;
 /** Com aviso na base, a imagem ganha este espaço embaixo: ele nunca fica sobre as mãos (m). */
 const FRAME_NOTICE = 0.065;
@@ -72,6 +75,9 @@ const FIELD_OF_VIEW = 16;
 
 /** Quanto aproximar as pernas, em radianos: o modelo nasce de pernas abertas. */
 const LEG_CLOSE = 0.17;
+
+/** Chance de o olhar acompanhar a mão, em cada mudança de olhar com a mão no alto. */
+const GLANCE_CHANCE = 0.34;
 
 /** Piscadas de quem está conversando: umas 22 por minuto, em média. */
 const BLINK_MIN = 1.4;
@@ -89,6 +95,9 @@ export class ThreeVrmStage implements AvatarStage {
   #finish?: Finish;
   #vrm?: VRM;
   #body?: LivingBody;
+  #joints?: JointShape;
+  #shade?: HandShade;
+  readonly #shape = { ...jointUniforms(), ...livingShade() };
   #resize?: ResizeObserver;
   #nextBlink = 2;
   #blinkTime = -1;
@@ -98,10 +107,12 @@ export class ThreeVrmStage implements AvatarStage {
   #lastContacts?: ContactReport;
   #lastCollisions?: CollisionReport;
   readonly #steady = new SteadyHands();
+  readonly #flow = new MotionFlow();
   #volumes: BodyVolume[] = [];
   #time = Math.random() * 60;
   readonly #gaze = new Object3D();
   #nextGaze = 0;
+  #glanced = false;
 
   constructor(options: ThreeVrmStageOptions) {
     this.#options = {
@@ -178,13 +189,14 @@ export class ThreeVrmStage implements AvatarStage {
     VRMUtils.removeUnnecessaryVertices(gltf.scene);
     VRMUtils.combineSkeletons(gltf.scene);
     VRMUtils.rotateVRM0(vrm);
+    let shirt: Mesh | undefined;
     vrm.scene.traverse((obj) => {
       obj.frustumCulled = false;
       const mesh = obj as Mesh;
       if (!mesh.isMesh) return;
       mesh.receiveShadow = true;
       mesh.castShadow = true;
-      dressMesh(mesh, light);
+      if (dressMesh(mesh, light, this.#shape)) shirt = mesh;
     });
     this.#scene.add(vrm.scene);
     this.#vrm = vrm;
@@ -193,6 +205,8 @@ export class ThreeVrmStage implements AvatarStage {
     this.#volumes = fitBodyVolumes(vrmBodySamples(vrm), (name) =>
       vrm.humanoid.getNormalizedBoneNode(name as never),
     );
+    if (shirt) this.#joints = new JointShape(vrm, shirt, this.#shape);
+    if (!light) this.#shade = new HandShade(vrm, this.#shape);
     if (this.#options.living) this.#body = new LivingBody(vrm);
     this.#scene.add(this.#gaze);
     if (vrm.lookAt) vrm.lookAt.target = this.#gaze;
@@ -220,7 +234,7 @@ export class ThreeVrmStage implements AvatarStage {
     return this.#options.background === null;
   }
 
-  /** Troca a cor da camisa (só no modelo do programa). */
+  /** Troca a cor da roupa (só no modelo do programa). */
   setClothes(color: string): void {
     this.#options.clothes = color;
     if (this.#vrm) dyeClothes(this.#vrm.scene, color, this.#options.light === true);
@@ -289,11 +303,12 @@ export class ThreeVrmStage implements AvatarStage {
     if (!vrm || !renderer) return;
     this.#time += dt;
     const bone = (name: string) => vrm.humanoid.getNormalizedBoneNode(name as never);
+    const frame = this.#flow.push(pose, expressions, contacts, dt);
     const result = poseSkeleton(
       bone,
       vrm.scene,
-      pose,
-      contacts,
+      frame.pose,
+      frame.contacts,
       this.#options.collisions ? this.#volumes : [],
       () => this.#body?.apply(dt),
       { hands: this.#steady, dt },
@@ -302,14 +317,27 @@ export class ThreeVrmStage implements AvatarStage {
     this.#lastCollisions = result.collisions;
     bone("leftUpperLeg")?.rotation.set(0, 0, -LEG_CLOSE);
     bone("rightUpperLeg")?.rotation.set(0, 0, LEG_CLOSE);
-    this.#face(expressions, dt);
-    this.#look(dt);
+    this.#face(frame.expressions, dt);
+    this.#look(dt, frame.expressions);
     vrm.update(dt);
     this.#body?.spreadTwist();
+    if (this.#joints || this.#shade) {
+      vrm.scene.updateMatrixWorld(true);
+      this.#joints?.update();
+      this.#camera.updateMatrixWorld();
+      this.#shade?.update(this.#camera);
+      const face = vrm.expressionManager;
+      this.#shape.browLines.value.set(
+        Math.min(1, (face?.getValue("browUp") ?? 0) + 0.7 * (face?.getValue("surprised") ?? 0)),
+        Math.min(1, (face?.getValue("browDown") ?? 0) + (face?.getValue("angry") ?? 0)),
+      );
+      this.#shape.lids.value = face?.getValue("blink") ?? 0;
+    }
     if (this.#options.shouldDraw?.(renderer.domElement) !== false) {
-      this.#finish?.render(this.#scene, this.#camera);
+      this.#finish?.render(this.#scene, this.#camera, dt);
       this.#options.onFrame?.(renderer.domElement);
     }
+    this.#finish?.remember(this.#scene);
     this.#body?.restore();
   }
 
@@ -339,14 +367,33 @@ export class ThreeVrmStage implements AvatarStage {
     if (this.#options.autoBlink && manager.getExpression("blink")) this.#blink(dt);
   }
 
-  /** Olhar em quem assiste, com os pequenos saltos que todo olho dá. */
-  #look(dt: number): void {
+  /**
+   * O olhar fica em quem assiste e passeia pela plateia; de vez em quando acompanha a própria
+   * mão por meio segundo e volta. Na pergunta e na negação ele não sai de quem assiste: ali o
+   * olhar tem função na frase.
+   */
+  #look(dt: number, expressions: ReadonlyMap<string, number>): void {
     this.#nextGaze -= dt;
     if (this.#nextGaze > 0) return;
-    this.#nextGaze = 0.7 + Math.random() * 2.1;
+    const spread = () => Math.random() + Math.random() - 1;
     this.#gaze.position.copy(this.#camera.position);
-    this.#gaze.position.x += (Math.random() - 0.5) * 0.12;
-    this.#gaze.position.y += (Math.random() - 0.5) * 0.08;
+    const marked = Math.max(expressions.get("browUp") ?? 0, expressions.get("browDown") ?? 0);
+    const hand = this.#vrm?.humanoid
+      .getRawBoneNode("rightMiddleProximal" as never)
+      ?.getWorldPosition(new Vector3());
+    const raised = hand && hand.y > this.#span.bottom + 0.22;
+    if (raised && marked < 0.3 && !this.#glanced && Math.random() < GLANCE_CHANCE) {
+      this.#glanced = true;
+      this.#nextGaze = 0.32 + Math.random() * 0.22;
+      // Não chega a olhar a mão de frente: o olho faz a metade do caminho.
+      hand.z += 0.35;
+      this.#gaze.position.lerp(hand, 0.8);
+      return;
+    }
+    this.#glanced = false;
+    this.#nextGaze = 0.6 + Math.random() * 1.7;
+    this.#gaze.position.x += spread() * 0.34;
+    this.#gaze.position.y += spread() * 0.14;
   }
 
   /** Pede uma piscada agora, se a última já faz um tempo: gente pisca entre as frases. */
@@ -399,6 +446,8 @@ export class ThreeVrmStage implements AvatarStage {
     this.#renderer?.dispose();
     this.#vrm = undefined;
     this.#body = undefined;
+    this.#joints = undefined;
+    this.#shade = undefined;
     this.#finish = undefined;
     this.#renderer = undefined;
   }

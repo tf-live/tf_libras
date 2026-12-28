@@ -1,6 +1,6 @@
 # Protocolo do teste de compreensão
 
-Este protocolo descreve como testar se pessoas surdas entendem a sinalização do avatar próprio do AutoLibras. As sessões são aplicadas com a página [`avaliacao.html`](../../apps/web/avaliacao.html) do app web, e o termo para os participantes está em [`tcle.md`](tcle.md).
+Este protocolo descreve como testar se pessoas surdas entendem a sinalização do TF Libras. As sessões são aplicadas com a página **Teste com pessoas surdas**, que abre pelo painel do programa, em Sinais, e o termo para os participantes está em [`tcle.md`](tcle.md).
 
 ## Antes de tudo: ética
 
@@ -10,9 +10,9 @@ Testes internos de usabilidade, sem objetivo de pesquisa, podem ter outro enquad
 
 ## Objetivos
 
-1. Medir quanto as pessoas surdas entendem das frases sinalizadas pelo avatar próprio.
+1. Medir quanto as pessoas surdas entendem das frases sinalizadas pela pessoa do TF Libras.
 2. Comparar com o avatar do VLibras e, quando houver vídeos, com um intérprete humano.
-3. Descobrir quais tipos de frase o avatar sinaliza pior: datilologia, números, perguntas, negação ou expressões faciais.
+3. Descobrir quais tipos de frase saem pior: datilologia, números, perguntas, negação, condição, lugar, quem faz e quem recebe, ou expressão do rosto.
 4. Ouvir o que os participantes acham da naturalidade da sinalização e do que precisa melhorar.
 
 O teste avalia o avatar, não o tradutor de português para glosa. Por isso cada frase tem uma glosa fixa, escrita à mão.
@@ -28,7 +28,7 @@ Recrute em associações de surdos, escolas bilíngues e cursos de Libras. A par
 
 ## Material
 
-O conjunto padrão tem 24 frases curtas em 7 categorias. Todas usam sinais que existem no dicionário do VLibras.
+O conjunto padrão tem 32 frases curtas em 11 categorias. Todas usam sinais que existem no dicionário do VLibras.
 
 | Categoria | Frases | O que testa |
 |---|---|---|
@@ -39,6 +39,10 @@ O conjunto padrão tem 24 frases curtas em 7 categorias. Todas usam sinais que e
 | Pergunta QU- | 3 | QUAL, ONDE e QUANDO, com testa franzida |
 | Negação | 3 | Sinais com negação incorporada e balanço da cabeça |
 | Emoção | 2 | Expressão facial do próprio sinal (FELIZ, TRISTE) |
+| Condição | 2 | Sobrancelha erguida só na condição (SE, QUANDO) |
+| Lugar | 2 | Andar e direção |
+| Evento | 2 | Termos de palco e transmissão |
+| Quem faz e quem recebe | 2 | O mesmo verbo nos dois sentidos ("me ajudar", "ajudo você") |
 
 As frases, as glosas e as palavras-chave ficam em `apps/web/src/lib/evaluation.ts`. Para usar outro conjunto, ou acrescentar os vídeos do intérprete, prepare um arquivo JSON e carregue na página:
 
@@ -63,7 +67,7 @@ Cada participante vê todas as frases uma única vez, numa ordem sorteada a part
 
 Condições possíveis:
 
-- avatar próprio (VRM do AutoLibras);
+- pessoa do TF Libras, com o fundo, a roupa e o ritmo que vão ao ar;
 - avatar do VLibras (Ícaro);
 - vídeo de intérprete humano, só nas frases que têm vídeo.
 
@@ -89,7 +93,8 @@ Em cada frase:
 2. A pessoa pode pedir para repetir até duas vezes. A página conta as repetições.
 3. A pessoa diz o que entendeu, em Libras ou por escrito. Um intérprete passa a resposta para o português, e quem aplica digita na página com as palavras da pessoa, sem corrigir nem completar.
 4. A pessoa dá duas notas de 1 a 5: se a sinalização pareceu natural e quanta certeza tem da resposta.
-5. Comentários entram no campo de comentário.
+5. Quem aplica marca como ficou o sentido: entendeu, entendeu parte, não entendeu ou **erro grave**. Erro grave é entender outra coisa, ou trocar número, nome, negação ou pergunta.
+6. Comentários entram no campo de comentário.
 
 Quem aplica não mostra a frase em português, não confirma se a resposta está certa e não sinaliza a frase de novo. Se a pessoa não entender nada, registre isso como resposta ("não entendi") em vez de pular.
 
@@ -123,22 +128,22 @@ Perguntas da conversa final:
 
 Compare a compreensão média por condição e por categoria. Com amostras pequenas, mostre medianas e a distribuição das notas em vez de testes estatísticos. Com amostras maiores, um modelo misto com participante e frase como efeitos aleatórios separa a dificuldade da frase da diferença entre condições.
 
-Antes de começar, defina o que conta como resultado bom, por exemplo: compreensão do avatar próprio igual ou maior que a do VLibras, e nenhuma categoria abaixo de 1 na escala de 0 a 2. Registre esse critério junto com o protocolo.
+Antes de começar, defina o que conta como resultado bom, por exemplo: compreensão igual ou maior que a do VLibras, nenhuma categoria abaixo de 1 na escala de 0 a 2 e nenhum erro grave em número, nome, negação ou pergunta. Registre esse critério junto com o protocolo.
 
 ## Dados e privacidade
 
-- A página guarda as respostas só no navegador onde roda, até alguém baixar o CSV ou apagar. Baixe o CSV ao fim de cada sessão e apague os dados do computador quando o teste terminar.
+- Nada sai do computador. As respostas ficam no navegador e em `avaliacao.csv`, na pasta TF Libras do usuário, com data, hora e versão do programa. Apague os dois quando o teste terminar.
 - O CSV tem o código do participante, não o nome. A lista que liga códigos a nomes fica separada, com quem coordena o teste.
 - Não grave vídeo do participante sem um consentimento específico para isso. Se gravar, guarde os vídeos em local protegido e apague ao fim do prazo previsto no termo.
 - Os dados seguem a LGPD (Lei 13.709/2018): só são usados para o fim informado no termo.
 
 ## Como usar a página
 
-1. Abra `avaliacao.html` no app (`npm run dev` e depois http://localhost:5173/avaliacao.html, ou no endereço publicado). Use `?signs=URL` para indicar o pacote de sinais, ou preencha o campo na página.
+1. Abra o TF Libras e, no painel, em Sinais, clique em **Teste com pessoas surdas**.
 2. Preencha o código e o número do participante, escolha as condições e, se tiver, carregue o conjunto de frases com vídeos.
 3. Use Treino para mostrar uma frase que não conta e ajustar a velocidade, se for preciso.
-4. Clique em Começar. Ao fim, baixe o CSV da sessão.
+4. Clique em Começar. Ao fim, abra `avaliacao.csv` na pasta TF Libras.
 
-O avatar do VLibras aparece numa janela no canto da tela e depende dos servidores do governo. Teste a conexão antes da sessão. O avatar próprio precisa de WebGL. Use um computador com tela grande, na distância em que a pessoa assiste confortavelmente.
+O avatar do VLibras aparece numa janela no canto da tela e depende dos servidores do governo. Teste a conexão antes da sessão. Use um computador com tela grande, na distância em que a pessoa assiste confortavelmente.
 
-Colunas do CSV: `participant`, `session`, `trial`, `sentenceId`, `category`, `condition`, `text`, `gloss`, `answer`, `keywordScore`, `naturalness`, `confidence`, `replays`, `responseSeconds`, `comment` e `startedAt`.
+Colunas do CSV baixado pela página: `participant`, `session`, `trial`, `sentenceId`, `category`, `condition`, `text`, `gloss`, `answer`, `keywordScore`, `outcome`, `naturalness`, `confidence`, `replays`, `responseSeconds`, `comment` e `startedAt`.

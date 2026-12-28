@@ -25,17 +25,39 @@ Números sem sinal próprio no pacote saem algarismo por algarismo até quatro d
 
 De cada sinal, a linha do tempo toca só o trecho principal, sem a ida e a volta do repouso. Entre um sinal e o próximo há um crossfade de 120 a 250 ms, com slerp osso a osso, que fica mais longo quando as mãos estão mais distantes. Sinais com `(+)` tocam mais devagar, e a velocidade escolhida vale para tudo.
 
+### Ritmo de conversa
+
+Com `conversational` (ligado em `LIVE_TIMELINE_OPTIONS`), cada clipe é medido quando entra no pacote (`src/tempo.ts`):
+
+- **Velocidade**: conta o caminho do punho, o giro da palma e a dobra dos dedos. O que é lento acelera, a parada encurta, e a mão freia antes de um movimento rápido.
+- **Trecho principal**: sai a subida da cintura que os tempos do pacote às vezes deixam dentro.
+- **Mão que não sinaliza**: descansa na cintura, no sinal inteiro ou só no pedaço em que ela não entra.
+- **Passagem**: dura conforme a distância e o giro das mãos. A mão já chega em movimento e sai freando.
+- **Mão principal**: com `dominant`, o sinal gravado com a outra mão é espelhado, menos quando o lado é o próprio sentido.
+
+As correções de contato e de colisão também não pulam: o contato entra e sai aos poucos, e `SteadyHands` leva a mão de uma saída para a outra sem salto. As medidas estão em [tools/bancada](tools/bancada/README.md).
+
+### Corpo e imagem
+
+O palco desenha 0,16 segundo atrasado e passa uma curva suave pela pose (`src/flow.ts`): a mão sai devagar, corre e freia, em vez de arrancar e parar de um quadro para o outro. O vaivém repetido demais na gravação é cortado em duas idas e voltas.
+
+`src/body.ts` faz o que um corpo faz em volta do sinal: o tronco gira para o lado das mãos, a clavícula sobe com o braço, a torção se espalha pelo antebraço, e a cabeça e o olhar ficam no público. A mão volta sempre para o lugar do sinal.
+
+`src/look.ts` cuida da imagem: luz de estúdio, pele na medida da foto, borda do cabelo em fios, tecido e o aviso na base da janela. `src/joints.ts` mantém o cotovelo e o punho redondos quando dobram e franze a manga. `src/shade.ts` põe a sombra da mão perto do rosto e do peito, os vincos da testa e a pele da pálpebra que fecha. `src/shutter.ts` borra o que anda depressa, como um obturador de 1/120 segundo. No modo leve, sem placa de vídeo, a luz é calculada por ponto da malha, só o contorno é suavizado, e sombra, vinco e borrão ficam de fora. A pessoa é feita pelos roteiros de [tools/pessoa](tools/pessoa/README.md).
+
 ### Expressões não manuais
 
 As expressões vêm de duas fontes, combinadas a cada quadro.
 
-A primeira é a gramática da frase, numa pista separada. Na pergunta sim/não, o avatar ergue as sobrancelhas (`browUp`) e inclina a cabeça um pouco para a frente. Na pergunta com QUE, ONDE, QUAL etc., franze a testa (`browDown`) e ergue um pouco o queixo. Na exclamação, usa `surprised`. Na negação, a cabeça balança e a testa franze. Sinais com `(+)` franzem a testa de leve.
+A primeira é a gramática da frase, numa pista separada. Na pergunta sim/não, o avatar ergue as sobrancelhas (`browUp`) e inclina a cabeça um pouco para a frente. Na pergunta com QUE, ONDE, QUAL etc., franze a testa (`browDown`) e ergue um pouco o queixo. Na exclamação, ergue um pouco as sobrancelhas e a cabeça. Na negação, a cabeça balança, e as sobrancelhas e os cantos da boca descem no trecho inteiro do verbo. Na condição (`[CONDIÇÃO]`), as sobrancelhas sobem só até ela acabar. Sinais com `(+)` franzem a testa e apertam os lábios. Cumprimento e agradecimento sorriem, e notícia triste fica séria (`src/mood.ts`). As fontes estão em [docs/nemer.md](../../docs/nemer.md).
 
 A segunda é o próprio sinal. No rig do VLibras, os ossos do rosto movem shape keys por drivers, e o conversor grava o valor delas em cada quadro como canais de 0 a 1: sobrancelhas (`browRaise`, `browOuterUp`, `browLower`, `browFrown`, `browAngry`), boca (`smile`, `frown`, `pucker`, `lipPress`, `upperLip`, `jawOpen`) e bochechas (`cheekPuff`, `cheekSuck`). Assim, FELIZ sorri e ergue as sobrancelhas, TRISTE baixa os cantos da boca, GORDO enche as bochechas e OI faz bico, como na oralização. No crossfade, os canais de dois sinais se misturam com o mesmo peso das poses.
 
 `FACE_EXPRESSIONS` (em `src/vrm-renderer.ts`) liga cada canal a uma expressão do VRM. O modelo do AutoLibras tem todas (veja [Modelo](#modelo)); outros modelos caem na alternativa mais próxima que tiverem, como `ou` para o bico ou `happy` para o sorriso, ou ignoram o canal. Numa pergunta, as sobrancelhas seguem a gramática, e as do sinal só entram no que sobrar. `faceWeight` (ou `setFaceWeight`) regula o peso das expressões do sinal; zero deixa só as da gramática.
 
-As pálpebras e o olhar do VLibras ainda não são convertidos. O avatar pisca sozinho e olha para a câmera.
+Com `mouthing` (ligado em `LIVE_TIMELINE_OPTIONS`), a boca forma a palavra de cada sinal, sem voz (`src/mouthing.ts`), menos quando o sinal gravado já traz um gesto de boca.
+
+As pálpebras e o olhar do VLibras ainda não são convertidos. O avatar pisca sozinho, olha para quem assiste e às vezes acompanha a mão com os olhos.
 
 O avatar tem proporções diferentes das do avatar do VLibras, então copiar só as rotações tira a mão do lugar nos sinais com contato: em OBRIGADO, por exemplo, a mão iria parar no cabelo, e não na testa. Por isso cada clipe também diz onde a mão está em relação ao rosto, ao peito ou à outra mão, na escala de cada um (distância entre os olhos, largura dos ombros, comprimento da mão). A cada quadro, um IK de dois ossos (braço e antebraço) leva a mão do avatar ao mesmo lugar relativo, sem mudar a orientação da mão, e o peso da correção cai conforme a mão se afasta. Nos 53 sinais convertidos até agora, sem a correção a mão fica em média a 8,3 cm do ponto certo no rosto, a 3,1 cm no peito e a 8,9 cm em relação à outra mão. Com ela, a distância fica abaixo de 1,5 cm. A demo tem uma opção para desligar a correção e comparar.
 

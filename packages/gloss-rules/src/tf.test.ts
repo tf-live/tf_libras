@@ -57,6 +57,10 @@ describe("fala real de evento", () => {
     ["O evento acabou, né?", "EVENTO ACABAR&TERMINAR [PONTO]"],
     ["E abro agora a fala.", "ABRIR AGORA FALA [PONTO]"],
   ])("%s", (a, b) => expect(toGlossPro(a, W)).toBe(b));
+  it("troca a gravação de 22 segundos pelo sinal do verbo", () =>
+    expect(toGlossPro("E abro agora a fala.", new Set([...W, "FALAR"]))).toBe(
+      "ABRIR AGORA FALAR [PONTO]",
+    ));
   it("não usa sinal de informática para palavra comum", () =>
     expect(toGlossPro("Se for chover.", W)).not.toContain("INFORMÁTICA"));
 });

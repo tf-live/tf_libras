@@ -1,0 +1,29 @@
+# Desenho completo no Direct3D 11, sem placa de vídeo: confere se os programas de desenho compilam
+# no Windows. Roda à mão: em Actions, Placa, Run workflow.
+name: Placa
+on:
+  push:
+    branches: [diag2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  direct3d:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm install --no-save esbuild
+      - name: Desenhar
+        timeout-minutes: 8
+        env:
+          TF_DESENHO: d3d11-warp
+          TF_ESBUILD: node_modules/esbuild/bin/esbuild
+          TF_CHROME: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
+        run: node packages/avatar-three/tools/bancada/placa.mjs placa.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: placa, path: placa.png, if-no-files-found: ignore }

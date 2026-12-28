@@ -11,12 +11,27 @@ import type { Pose } from "./sign-pack";
  * pessoas surdas. HIPÓTESE até alguém fluente conferir.
  */
 
-/** Velocidade da mão que se busca em conversa e a que nunca é ultrapassada (m/s). */
-const CRUISE = 1.7;
+/** Auge da velocidade que se busca em cada movimento e a que nunca é ultrapassada (m/s). */
+const CRUISE = 1.95;
 export const HAND_SPEED_LIMIT = 2.9;
 /** Quanto um trecho lento pode ser acelerado, e quanto uma parada pode ser encurtada. */
-const MAX_RATE = 2.1;
+const MAX_RATE = 2;
 const HOLD_RATE = 3;
+/**
+ * O movimento inteiro ganha o mesmo ritmo, medido pelo auge dele até este tanto para cada
+ * lado (s). Acelerar só o começo e o fim, que são lentos, deixava a mão andando numa
+ * velocidade só, com arrancada e freada secas; o braço sai devagar, corre e chega devagar.
+ */
+const STROKE_REACH = 0.2;
+/** O vaivém repetido quase não acelera: passa de umas 2,5 idas e voltas por segundo e vira tremor. */
+const REPEAT_RATE = 1.35;
+/**
+ * Gravação de dicionário repete o vaivém três, quatro vezes. Na conversa, duas idas e voltas
+ * bastam: o que sobra é cortado, desde que seja mesmo repetição. PRÁTICA, a conferir.
+ */
+const REPEAT_KEEP = 4;
+const REPEAT_SAME = 0.045;
+const REPEAT_TURN = 0.5;
 /**
  * O giro da palma também cansa o olho, e a mão que só vira não sai do lugar: conta como o
  * deslocamento de um ponto a esta distância do eixo (m). Assim o cruzeiro dá 600°/s.
@@ -192,7 +207,10 @@ export class ClipTempo {
       Math.floor(stroke[0] / STEP),
       Math.min(count - 1, Math.ceil(stroke[1] / STEP)),
     ];
-    const [from, to] = trim(traces, whole, end);
+    const [from, near] = trim(traces, whole, end);
+    const swings = swingsOf(traces, from, near);
+    const to = cutRepeats(traces, swings, near);
+    const most = swings.length >= 3 ? REPEAT_RATE : MAX_RATE;
     this.stroke = [
       from > whole ? from * STEP : stroke[0],
       to < end ? to * STEP : Math.min(duration, stroke[1]),
@@ -249,6 +267,7 @@ export class ClipTempo {
     const smooth = blur(speed, 3);
     this.peak = smooth.slice(from, to + 1).reduce((m, v) => Math.max(m, v), 0);
     const rate = new Float32Array(count);
+    const crest = highest(smooth, Math.round(STROKE_REACH / STEP));
     for (let i = 0; i < count; ) {
       let end = i;
       while (end < count && (smooth[end] ?? 0) < HOLD_SPEED) end++;
@@ -258,13 +277,13 @@ export class ClipTempo {
         rate.fill(length / kept, i, end);
         i = end;
       } else {
-        rate[i] = Math.min(MAX_RATE, Math.max(1, CRUISE / Math.max(smooth[i] ?? 0, 1e-3)));
+        rate[i] = Math.min(most, Math.max(1, CRUISE / Math.max(crest[i] ?? 0, 1e-3)));
         i++;
       }
     }
     // Sem degrau: a mão não muda de ritmo de um quadro para o outro, e freia antes do
     // movimento rápido que vem logo depois de uma parada.
-    const even = blur(rate, 4);
+    const even = blur(rate, 6);
     const quickest = blur(speed, 1);
     for (let i = 0; i < count; i++) {
       const cap = Math.max(MIN_RATE, RUSH / Math.max(quickest[i] ?? 0, 1e-3));
@@ -416,6 +435,83 @@ function trim(traces: ArmTrace[][], from: number, to: number): [number, number] 
   let last = to;
   while (last > to - most && !up(last)) last--;
   return [up(first) ? first : from, up(last) ? last : to];
+}
+
+/** Instantes em que a mão que mais anda dá meia-volta, no eixo principal do caminho dela. */
+function swingsOf(traces: ArmTrace[][], from: number, to: number): number[] {
+  let best: number[] = [];
+  let widest = 0;
+  for (const trace of traces) {
+    const points = trace.slice(from, to + 1).map((now) => now.tip);
+    if (points.length < 6) continue;
+    const middle = points.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(points.length);
+    const offsets = points.map((p) => p.clone().sub(middle));
+    // Eixo em que o caminho é mais comprido, por aproximações.
+    const axis = offsets.reduce((far, d) => (d.lengthSq() > far.lengthSq() ? d : far)).clone();
+    if (axis.lengthSq() < 1e-8) continue;
+    for (let k = 0; k < 8; k++) {
+      axis.normalize();
+      const next = new Vector3();
+      for (const d of offsets) next.addScaledVector(d, d.dot(axis));
+      axis.copy(next);
+    }
+    axis.normalize();
+    const along = offsets.map((d) => d.dot(axis));
+    const range = Math.max(...along) - Math.min(...along);
+    if (range < 0.015 || range < widest) continue;
+    widest = range;
+    // Só conta a volta que desfaz um terço do caminho: tremidinha não é meia-volta.
+    const step = range / 3;
+    const found: number[] = [];
+    let extreme = 0;
+    let heading = 0;
+    along.forEach((x, i) => {
+      const past = along[extreme] ?? 0;
+      if (heading === 0) {
+        if (Math.abs(x - (along[0] ?? 0)) > step) {
+          heading = Math.sign(x - (along[0] ?? 0));
+          extreme = i;
+        }
+      } else if ((x - past) * heading >= 0) extreme = i;
+      else if ((past - x) * heading > step) {
+        found.push(from + extreme);
+        heading = -heading;
+        extreme = i;
+      }
+    });
+    best = found;
+  }
+  return best;
+}
+
+/** Fim do trecho depois de tirar as idas e voltas que só repetem as anteriores. */
+function cutRepeats(traces: ArmTrace[][], swings: number[], to: number): number {
+  const last = swings[REPEAT_KEEP - 1];
+  if (last === undefined || swings.length <= REPEAT_KEEP) return to;
+  const same = (i: number, k: number) =>
+    traces.every((trace) => {
+      const [a, b] = [trace[i], trace[k]];
+      if (!a || !b) return false;
+      return (
+        a.wrist.distanceTo(b.wrist) < REPEAT_SAME &&
+        a.hand.angleTo(b.hand) < REPEAT_TURN &&
+        fold(a.fingers, b.fingers) < REPEAT_TURN
+      );
+    });
+  for (let k = 2; k < swings.length; k++) {
+    if (!same(swings[k] as number, swings[k - 2] as number)) return to;
+  }
+  // O fim da gravação também tem de estar dentro do vaivém, e não a caminho de outra coisa.
+  const [left, right] = [swings.at(-1) as number, swings.at(-2) as number];
+  const inside = Array.from({ length: Math.abs(left - right) + 1 }, (_, i) => right + i);
+  return inside.some((i) => same(i, to)) ? last : to;
+}
+
+/** O maior valor em volta de cada ponto, `radius` para cada lado. */
+function highest(values: Float32Array, radius: number): Float32Array {
+  return values.map((_, i) =>
+    values.slice(Math.max(0, i - radius), i + radius + 1).reduce((m, v) => Math.max(m, v), 0),
+  );
 }
 
 function ramp(from: number, to: number, x: number): number {

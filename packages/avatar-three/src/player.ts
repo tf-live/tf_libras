@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from "three";
 import { armBones } from "./body";
 import type { ContactSample } from "./contacts";
+import type { MouthShape } from "./mouthing";
 import type { FaceChannel, Pose, SignClip } from "./sign-pack";
 import type { ExpressionCueName, Segment, Timeline } from "./timeline";
 
@@ -101,6 +102,8 @@ export interface PlayerFrame {
   expressions: Map<ExpressionCueName, number>;
   /** Expressões gravadas nos próprios clipes (canais do rosto, já com o crossfade). */
   face: Map<FaceChannel, number>;
+  /** Formas da boca da palavra do sinal. */
+  mouth: Map<MouthShape, number>;
   /** Giro da cabeça (rad) para os lados, do movimento de negação. */
   headYaw: number;
   /** Inclinação da cabeça (rad, positivo abaixa o queixo), das perguntas. */
@@ -240,7 +243,12 @@ export class TimelinePlayer {
     for (const cue of this.timeline.hand) {
       handShift = Math.max(handShift, envelope(t, cue.start, cue.end));
     }
-    return { segment, expressions, face, headYaw, headPitch, handShift, contacts };
+    const mouth = new Map<MouthShape, number>();
+    for (const cue of this.timeline.mouth) {
+      const w = cue.weight * envelope(t, cue.start, cue.end);
+      if (w > (mouth.get(cue.shape) ?? 0)) mouth.set(cue.shape, w);
+    }
+    return { segment, expressions, face, mouth, headYaw, headPitch, handShift, contacts };
   }
 }
 

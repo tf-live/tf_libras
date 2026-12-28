@@ -19,6 +19,7 @@ import {
   COMMON_NAMES,
   PRO_PHRASES,
   PRO_SYNONYMS,
+  REPLACED_SIGNS,
   SER_PASSIVE,
   type UserGlossary,
 } from "./tf-lexicon";
@@ -710,6 +711,8 @@ function glossSentence(sentence: string, vocabulary?: Vocabulary, pro?: GlossCon
     const base = lemma ?? nounForm(word, vocabulary, adjective);
     // Palavras compostas usam "_" como as expressões (GUARDA_CHUVA).
     let sign = toSign(base.replaceAll("-", "_"));
+    const better = pro && REPLACED_SIGNS[sign];
+    if (better && has(better)) sign = better;
     if (pro && !has(sign)) {
       const other = PRO_SYNONYMS[sign] ?? pro.synonyms?.[sign];
       if (other?.split(" ").every((o) => has(o))) sign = other;

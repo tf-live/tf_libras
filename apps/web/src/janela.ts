@@ -55,6 +55,7 @@ async function run(): Promise<void> {
     clothes: control.avatar ? undefined : control.janela.roupa,
     notice: control.janela.aviso ? NOTICE : null,
     supersample: sharpness(control),
+    mouthing: control.janela.boca,
     live: true,
     light,
     shouldDraw: network ? (canvas) => network.ready(canvas) : preview ? previewTurn : undefined,
@@ -116,6 +117,7 @@ async function run(): Promise<void> {
     if (next.janela.aviso !== seen.janela.aviso) {
       avatar.setNotice(next.janela.aviso ? NOTICE : null);
     }
+    if (next.janela.boca !== seen.janela.boca) avatar.setMouthing(next.janela.boca);
     if (next.janela.roupa !== seen.janela.roupa && !next.avatar) {
       avatar.setClothes(next.janela.roupa);
     }

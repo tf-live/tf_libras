@@ -120,6 +120,17 @@ const BROW_CHANNELS = new Set<FaceChannel>([
   "browAngry",
 ]);
 const BROW_CUES = new Set<ExpressionCueName>(["browUp", "browDown"]);
+/** Gestos de boca gravados no sinal: com eles, a boca não forma a palavra. */
+const MOUTH_CHANNELS = new Set<FaceChannel>([
+  "pucker",
+  "lipPress",
+  "upperLip",
+  "cheekPuff",
+  "cheekSuck",
+  "jawOpen",
+]);
+/** Peso em que um gesto de boca gravado já toma a boca toda. */
+const MOUTH_TAKEN = 0.22;
 
 export interface SignEvent {
   unit: SignUnit;
@@ -156,6 +167,8 @@ export interface VrmRendererOptions {
    * (padrão: 1). Zero deixa só as pistas gramaticais (perguntas, negação).
    */
   faceWeight?: number;
+  /** Quanto a boca forma a palavra de cada sinal, de 0 a 1 (padrão: 1). */
+  mouthing?: number;
 }
 
 interface ActivePlay {
@@ -202,7 +215,10 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
   readonly #rest: Pose = new Map();
   #expressionMap = new Map<ExpressionCueName, string>();
   #faceMap = new Map<FaceChannel, [string, number]>();
+  /** Expressões que o modelo tem. */
+  #shapes: ReadonlySet<string> = new Set();
   #faceWeight: number;
+  #mouthing: number;
 
   constructor(options: VrmRendererOptions) {
     super();
@@ -217,6 +233,7 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
     this.#contacts = options.contacts ?? true;
     this.#breathing = options.breathing ?? true;
     this.#faceWeight = clamp01(options.faceWeight ?? 1);
+    this.#mouthing = clamp01(options.mouthing ?? 1);
   }
 
   get speed(): number {
@@ -238,6 +255,7 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
   async #load(): Promise<void> {
     await Promise.all([this.pack.load(), this.#stage.load()]);
     const available = new Set(this.#stage.expressionNames);
+    this.#shapes = available;
     for (const [cue, names] of Object.entries(EXPRESSION_FALLBACKS)) {
       const name = names.find((n) => available.has(n));
       if (name) this.#expressionMap.set(cue as ExpressionCueName, name);
@@ -336,6 +354,11 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
     if (Number.isFinite(weight)) this.#faceWeight = clamp01(weight);
   }
 
+  /** Quanto a boca forma a palavra de cada sinal (0 desliga, 1 é o padrão). */
+  setMouthing(weight: number): void {
+    if (Number.isFinite(weight)) this.#mouthing = clamp01(weight);
+  }
+
   /** Liga ou desliga a correção de contatos (útil para comparar). */
   setContacts(enabled: boolean): void {
     this.#contacts = enabled;
@@ -401,6 +424,15 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
         const scale = BROW_CHANNELS.has(channel) ? 1 - browCue : 1;
         const w = weight * gain * scale * this.#faceWeight;
         if (w > 1e-3) expressions.set(name, Math.min(1, Math.max(w, expressions.get(name) ?? 0)));
+      }
+      let taken = 0;
+      for (const [channel, weight] of frame.face) {
+        if (MOUTH_CHANNELS.has(channel)) taken = Math.max(taken, weight / MOUTH_TAKEN);
+      }
+      const free = this.#mouthing * (1 - clamp01(taken));
+      for (const [shape, weight] of frame.mouth) {
+        if (free > 0 && this.#shapes.has(shape))
+          expressions.set(shape, Math.max(weight * free, expressions.get(shape) ?? 0));
       }
       if (active.time >= active.player.duration && active.id === this.#playId) this.#finish();
     } else {

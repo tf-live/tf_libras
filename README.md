@@ -1,21 +1,27 @@
 # TF Libras
 
-Voz em português para Libras, ao vivo, com avatar 3D. Roda no Windows, sem internet, e sai na rede em OMT com fundo transparente para o vMix 29 ou mais novo.
+Voz em português para Libras, ao vivo, com uma pessoa virtual realista. Roda no Windows, sem internet, e sai na rede em OMT para o vMix 29 ou mais novo.
 
 **Baixar:** página [Releases](../../releases), arquivo `TF-Libras-Instalador.exe`.
 
 ## Como funciona
 
-Áudio (mesa, interface ou VAC) → Parakeet (voz para texto) → tradutor com contexto → avatar → OMT na rede
+Áudio (mesa, interface ou VAC) → Parakeet (voz para texto) → tradutor com contexto → pessoa virtual → OMT na rede
 
 | Parte | Onde fica |
 |---|---|
-| Tradutor com contexto | `packages/gloss-rules` (`normalize`, `senses`, `tf-lexicon`) |
+| Tradutor com contexto | `packages/gloss-rules` (`normalize`, `senses`, `agreement`, `tf-lexicon`) |
+| Pessoa: imagem, corpo e ritmo | `packages/avatar-three` (`look`, `body`, `tempo`, `collision`) |
 | Servidor, OMT e autoteste | `services/stt-server/src/autolibras_stt` (`tf.py`, `omt.py`, `navegador.py`) |
-| Painel e janela | `apps/web` (`painel`, `janela`) |
+| Painel, janela e teste com surdos | `apps/web` (`painel`, `janela`, `avaliacao`) |
 | Frases de prova | `prova` |
 | Instalador | `instalador` |
 
-A cada envio, o GitHub compila o instalador num Windows, instala, e roda `TF Libras.exe --autoteste`, que confere voz, avatar e vídeo recebido por OMT. Só publica se passar. Para lançar uma versão, mude o arquivo `VERSAO`.
+- [AGENTES.md](AGENTES.md): quem confere cada parte e o que fazer antes de lançar uma versão.
+- [docs/nemer.md](docs/nemer.md): cada regra de Libras, com a fonte e o que falta validar.
+- [Fazer outra pessoa](packages/avatar-three/tools/pessoa/README.md) e [medir o movimento](packages/avatar-three/tools/bancada/README.md).
+- [Teste com pessoas surdas](docs/avaliacao/protocolo.md).
 
-É apoio, não substitui intérprete de Libras. Créditos e licenças: `instalador/LICENCAS.txt` e `licencas`. Baseado no [AutoLibras Tradutor](docs/AUTOLIBRAS.md) (MIT).
+A cada envio, o GitHub compila o instalador num Windows, instala, e roda `TF Libras.exe --autoteste`, que confere voz, desenho e vídeo recebido por OMT. Só publica se passar. Para lançar uma versão, mude o arquivo `VERSAO`.
+
+Situação da tradução: **rascunho**, sem validação de pessoas surdas. É apoio, não substitui intérprete de Libras. Créditos e licenças: `instalador/LICENCAS.txt` e `licencas`. Baseado no [AutoLibras Tradutor](docs/AUTOLIBRAS.md) (MIT).

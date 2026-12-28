@@ -123,6 +123,26 @@ describe("ClipTempo", () => {
     expect(up.turnTo(turned)).toBeCloseTo((1.5 * 120 * DEG) / 11, 2);
   });
 
+  it("corta o vaivém que só se repete, e guarda duas idas e voltas", () => {
+    // Uma ida e volta a cada 0,4 s, com a mão indo e voltando 13 cm.
+    const wave = (t: number) => 0.7 + 0.12 * Math.sin((2 * Math.PI * t) / 0.4);
+    const long = tempo(() => 0, wave, [0.2, 1.9]);
+    expect(long.stroke[1] - long.stroke[0]).toBeLessThan(1.1);
+    expect(long.stroke[1] - long.stroke[0]).toBeGreaterThan(0.6);
+    // Com duas idas e voltas não há o que cortar.
+    expect(tempo(() => 0, wave, [0.2, 0.95]).stroke[1]).toBeCloseTo(0.95, 1);
+  });
+
+  it("não corta quando o movimento muda no fim", () => {
+    const changing = tempo(
+      () => 0,
+      (t) => 0.7 + 0.12 * Math.sin((2 * Math.PI * t) / 0.4),
+      [0.2, 1.9],
+      (t) => 120 * ramp(t, 1.4, 1.7),
+    );
+    expect(changing.stroke[1]).toBeGreaterThan(1.7);
+  });
+
   it("espelhado, troca os lados", () => {
     const one = tempo(
       () => 0,

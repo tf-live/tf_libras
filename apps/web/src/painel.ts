@@ -26,10 +26,17 @@ const api = new SessionApi(location.origin, "");
 let recognizer: RemoteWhisperRecognizer | undefined;
 let running = false;
 let control: Control = { visivel: true, avatar: "", velocidade: 1, limpar: 0, reiniciar: 0 };
-let look: WindowLook = { fundo: "#c3d9e8", roupa: "#2b2a2c", aviso: true, quadros: 60 };
+let look: WindowLook = {
+  fundo: "#c3d9e8",
+  roupa: "#2b2a2c",
+  aviso: true,
+  boca: true,
+  quadros: 60,
+};
 const background = $<HTMLSelectElement>("fundo");
 const clothes = $<HTMLSelectElement>("roupa");
 const notice = $<HTMLInputElement>("aviso-automatica");
+const mouth = $<HTMLInputElement>("boca");
 const smooth = $<HTMLInputElement>("quadros");
 const { translator, signs, reloadGlossary } = await createTranslator().catch((e) => {
   fail(e);
@@ -60,9 +67,10 @@ function choose(select: HTMLSelectElement, value: string): void {
 function paintLook(): void {
   choose(background, look.fundo);
   choose(clothes, look.roupa);
-  // A cor da camisa só muda na pessoa do programa.
+  // A cor da roupa só muda na pessoa do programa.
   clothes.disabled = control.avatar !== "";
   notice.checked = look.aviso;
+  mouth.checked = look.boca;
   smooth.checked = look.quadros === 60;
 }
 async function setLook(change: Partial<WindowLook>): Promise<void> {
@@ -76,6 +84,7 @@ async function setLook(change: Partial<WindowLook>): Promise<void> {
 background.onchange = () => void setLook({ fundo: background.value });
 clothes.onchange = () => void setLook({ roupa: clothes.value });
 notice.onchange = () => void setLook({ aviso: notice.checked });
+mouth.onchange = () => void setLook({ boca: mouth.checked });
 smooth.onchange = () => void setLook({ quadros: smooth.checked ? 60 : 30 });
 
 /** O programa está desenhando no modo leve: a prévia também, para não disputar com a saída. */

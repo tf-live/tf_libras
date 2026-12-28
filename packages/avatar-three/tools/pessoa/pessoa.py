@@ -3,6 +3,7 @@ import json,sys,numpy as np,cv2
 from scipy.interpolate import RBFInterpolator
 from scipy.spatial import cKDTree
 from glb import *
+from ombros import campo
 W,H,VW,CY=870,1380,.23,1.59; PX=VW/W
 def world(p): return np.stack([(p[:,0]-W/2)*PX, CY-(p[:,1]-H/2)*PX],1)
 def smooth(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
@@ -58,10 +59,12 @@ def normals(v,f):
   N=N[ix]; return N/np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-12)
 data={}
 for m in range(7):
-  p=g.prim(m); v0=g.acc(p['attributes']['POSITION']); v=move(v0); f=g.acc(p['indices']).reshape(-1,3).astype(int); data[m]=(p,v0,v,f)
+  p=g.prim(m); v0=g.acc(p['attributes']['POSITION']); v=move(v0); f=g.acc(p['indices']).reshape(-1,3).astype(int)
+  if m==0: v=v.astype(float); v=v+campo(v,baixo=.004,ate=.13)(v)
+  data[m]=(p,v0,v,f)
   put(p['attributes']['POSITION'],v); n0=g.acc(p['attributes']['NORMAL'])
   if m==0:
-    n=normals(v,f); w=smooth(1.455,1.52,v0[:,1])[:,None]; n=n0*(1-w)+n*w; n/=np.linalg.norm(n,axis=1,keepdims=True); put(p['attributes']['NORMAL'],n); data['n']=n
+    n=normals(v,f); w=np.maximum(smooth(1.455,1.52,v0[:,1]),smooth(1.34,1.37,v0[:,1])*smooth(.128,.110,np.abs(v0[:,0])))[:,None]; n=n0*(1-w)+n*w; n/=np.linalg.norm(n,axis=1,keepdims=True); put(p['attributes']['NORMAL'],n); data['n']=n
 # ---- rasteriza a pele no espaço da textura e no de frente (profundidade)
 def raster(size,tri2,attrs):
   hh,ww=size; out=np.zeros((hh,ww,attrs.shape[2]),'f4'); hit=np.zeros((hh,ww),bool); zb=np.full((hh,ww),-1e9,'f4')

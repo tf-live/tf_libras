@@ -218,10 +218,20 @@ describe("buildTimeline", () => {
     expect(names("NÃO_GOSTAR CASA [PONTO]")).not.toContain("smile");
   });
 
+  it("a boca forma a palavra do próprio sinal, dentro do tempo dele, só quando pedido", () => {
+    expect(planGloss("CASA EU", catalog).mouth).toEqual([]);
+    const { mouth, segments } = planGloss("CASA EU", catalog, { mouthing: true });
+    expect(mouth.map((cue) => cue.shape)).toEqual(["aa", "aa", "ee", "ou"]);
+    const second = segments[1]?.start ?? 0;
+    expect(mouth[1]?.start).toBeLessThan(second);
+    expect(mouth[2]?.start).toBeGreaterThan(second - 0.1);
+  });
+
   it("devolve uma linha do tempo vazia sem sinais", () => {
     const sentences = parseGloss("[PONTO]");
     expect(buildTimeline(resolveUnits(sentences, catalog), sentences, catalog)).toEqual({
       segments: [],
+      mouth: [],
       expressions: [],
       head: [],
       hand: [],
