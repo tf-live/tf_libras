@@ -33,6 +33,10 @@ const ENDINGS = {
       "arão",
       "aria",
       "ariam",
+      "aríamos",
+      "asse",
+      "ássemos",
+      "assem",
       "ando",
       // Imperativo e subjuntivo ("fale", "espere", "fique").
       "e",
@@ -57,6 +61,10 @@ const ENDINGS = {
       "erão",
       "eria",
       "eriam",
+      "eríamos",
+      "esse",
+      "êssemos",
+      "essem",
       "endo",
       // Imperativo e subjuntivo ("coma", "escreva", "conheça").
       "a",
@@ -81,6 +89,10 @@ const ENDINGS = {
       "irão",
       "iria",
       "iriam",
+      "iríamos",
+      "isse",
+      "íssemos",
+      "issem",
       "indo",
       // Imperativo e subjuntivo ("abra", "decida", "dirija").
       "a",

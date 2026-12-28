@@ -51,7 +51,13 @@ async function run(): Promise<void> {
     translator,
     renderer: avatar.renderer,
     // Perder uma frase é pior que atrasar um pouco: acelera cedo e descarta tarde.
-    queue: { targetLagSeconds: 3, maxLagSeconds: 30, maxSpeed: 1.7 },
+    queue: {
+      secondsPerSign: 0.95,
+      targetLagSeconds: 3,
+      fullSpeedLagSeconds: 9,
+      maxLagSeconds: 40,
+      maxSpeed: 1.7,
+    },
   });
   // Abre a sessão se ela ainda não existir: a primeira frase não pode se perder.
   const sessionId = "tf-libras-sessao-principal";

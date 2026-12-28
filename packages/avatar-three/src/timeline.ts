@@ -122,6 +122,8 @@ export interface TimelineOptions {
   naturalStroke: number;
   /** Aceleração máxima usada para chegar a `naturalStroke`. */
   maxNaturalRate: number;
+  /** Duração-alvo dos sinais de apoio (apontar, possessivos), sempre rápidos na conversa. */
+  quickStroke: number;
   /** Preparação e retorno máximos no começo e no fim da frase (0 mantém inteiros). */
   edgeSeconds: number;
 }
@@ -140,16 +142,25 @@ export const DEFAULT_TIMELINE_OPTIONS: TimelineOptions = {
   whQuestionPitch: -0.06,
   naturalStroke: 0,
   maxNaturalRate: 1.7,
+  quickStroke: 0,
   edgeSeconds: 0,
 };
 
 /** Ajustes para fala ao vivo. */
 export const LIVE_TIMELINE_OPTIONS: Partial<TimelineOptions> = {
-  naturalStroke: 0.95,
-  maxNaturalRate: 1.7,
+  naturalStroke: 0.8,
+  maxNaturalRate: 2.2,
+  quickStroke: 0.5,
   edgeSeconds: 0.25,
   sentencePause: 0.2,
 };
+
+const QUICK_SIGNS = new Set(
+  (
+    "EU VOCÊ VOCÊS NÓS ELE ELA ELES ELAS ESSE ESSA ESTE ESTA ISSO AQUI ALI LÁ MEU MINHA NOSSO " +
+    "NOSSA SEU SUA DELE COM PARA_QUE PORQUE MAS E SE COMO TER"
+  ).split(" "),
+);
 
 /** Letras da datilologia que têm movimento (o trecho principal não pode ser cortado). */
 export const MOVING_LETTERS = new Set(["H", "J", "K", "X", "Z", "Ç"]);
@@ -351,9 +362,11 @@ export function buildTimeline(
           : Math.min(o.maxBlend, o.minBlend + ((o.maxBlend - o.minBlend) * d) / o.blendDistance);
     }
     const stroke = info ? info.strokeEnd - info.strokeStart : 0;
+    const target =
+      o.quickStroke > 0 && QUICK_SIGNS.has(unit.label) ? o.quickStroke : o.naturalStroke;
     const natural =
-      o.naturalStroke > 0 && unit.kind === "sign"
-        ? Math.min(o.maxNaturalRate, Math.max(1, stroke / o.naturalStroke))
+      target > 0 && unit.kind === "sign"
+        ? Math.min(o.maxNaturalRate, Math.max(1, stroke / target))
         : 1;
     const rate = natural * (unit.token.intense && unit.kind === "sign" ? o.intenseRate : 1);
     const play = (to - from) / rate;

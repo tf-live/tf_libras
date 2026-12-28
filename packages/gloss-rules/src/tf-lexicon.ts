@@ -14,6 +14,8 @@ export interface UserGlossary {
 }
 
 export const PRO_PHRASES: ReadonlyArray<readonly [string, string]> = [
+  ["boa tarde", "BOA TARDE"],
+  ["por causa de", "POR_CAUSA"],
   ["a todas e a todos", "TODOS"],
   ["a todos e a todas", "TODOS"],
   ["todas e todos", "TODOS"],
@@ -40,7 +42,6 @@ export const PRO_PHRASES: ReadonlyArray<readonly [string, string]> = [
 
 /** Palavras sem sinal no pacote e o sinal mais próximo. Precisa de revisão de surdos. */
 export const PRO_SYNONYMS: Readonly<Record<string, string>> = {
-  SAÍDA: "SAIR",
   PLATEIA: "PÚBLICO&PESSOA",
   ESPECTADOR: "PÚBLICO&PESSOA",
   TELESPECTADOR: "PÚBLICO&PESSOA",

@@ -197,8 +197,8 @@ export const SENSES: Readonly<Record<string, Senses>> = {
   },
   ORDEM: { ORDENAR: "chef obedec mand", ORGANIZAR: "fila sequência chegada alfabética" },
   PASSAR: {
-    TEMPO: "tempo ano hora",
-    ROUPA: "roupa ferro camis",
+    TEMPO: "tempo ano hora horas semana dia dias mês meses noite tarde manhã minuto",
+    ROUPA: "roupa ferro",
     ENTREGAR: "microfone sal",
     CONSEGUIR: "prova concurso vestibular",
   },
@@ -272,6 +272,82 @@ export const SENSES: Readonly<Record<string, Senses>> = {
   },
   PERDER: {},
 };
+
+/** Sentido mais comum em evento, para sinais que o pacote só tem com sentido no nome. */
+const DEFAULT_SENSE: Readonly<Record<string, string>> = {
+  ACABAR: "TERMINAR",
+  ACERTO: "CORRETO",
+  APARELHO: "INSTRUMENTO",
+  AVANÇAR: "PROGREDIR",
+  BALANÇA: "PESAR",
+  BALÃO: "BEXIGA",
+  CONSELHO: "GRUPO",
+  CORREDOR: "CASA",
+  DESTACAR: "SOBRESSAIR",
+  EMPREGAR: "TRABALHAR",
+  ENCARAR: "ENFRENTAR",
+  ENCORAJAR: "INCENTIVAR",
+  EXECUTAR: "FAZER",
+  EXTRATO: "BANCÁRIO",
+  FORA: "LUGAR",
+  FUNDO: "ATRÁS",
+  GALERIA: "ARTE",
+  INDICAR: "RECOMENDAR",
+  LEVE: "POUCO&PESO",
+  LIGAÇÃO: "TELEFONE",
+  MANIFESTAÇÃO: "GRUPO",
+  MANUAL: "LIVRO",
+  MENOR: "TAMANHO",
+  MONITOR: "INFORMÁTICA",
+  PALÁCIO: "GOVERNO",
+  PARTIDA: "JOGO",
+  PEDIDO: "PEDIR",
+  PESSOAL: "GRUPO",
+  PISO: "CHÃO",
+  PRECISÃO: "EXATIDÃO",
+  PÔR: "COLOCAR",
+  RECADO: "VERBAL",
+  RENDA: "DINHEIRO",
+  SAÍDA: "PORTA",
+  SENTIDO: "LÓGICA",
+  SOLO: "TERRA",
+  TRAVESSA: "RUA",
+  VERSO: "FRASE",
+  VESTIR: "ROUPA",
+};
+const PLACE_OR_NAME = new Set("CIDADE ESTADO PAÍS FAMOSO EMPRESA LOJA FUTEBOL REGIÃO".split(" "));
+const variantTables = new WeakMap<ReadonlySet<string>, Map<string, string[]>>();
+
+/**
+ * O pacote não tem `ACABAR`, só `ACABAR&TERMINAR`. Sem isto, a palavra seria soletrada.
+ * Lugares e nomes só valem com inicial maiúscula; na dúvida entre sentidos, não escolhe.
+ */
+export function onlyVariant(
+  sign: string,
+  vocabulary: ReadonlySet<string>,
+  capital: boolean,
+): string | undefined {
+  let table = variantTables.get(vocabulary);
+  if (!table) {
+    table = new Map();
+    for (const key of vocabulary) {
+      const at = key.indexOf("&");
+      if (at < 0) continue;
+      const base = key.slice(0, at);
+      table.set(base, [...(table.get(base) ?? []), key.slice(at + 1)]);
+    }
+    variantTables.set(vocabulary, table);
+  }
+  const senses = table.get(sign);
+  if (!senses) return undefined;
+  const place = senses.filter((sense) => PLACE_OR_NAME.has(sense));
+  if (capital && place.length === 1) return `${sign}&${place[0]}`;
+  const usual = DEFAULT_SENSE[sign];
+  if (usual && senses.includes(usual)) return `${sign}&${usual}`;
+  const [single] = senses;
+  if (senses.length !== 1 || !single || PLACE_OR_NAME.has(single)) return undefined;
+  return single === "INFORMÁTICA" ? undefined : `${sign}&${single}`;
+}
 
 const strip = (s: string) => s.toLocaleLowerCase("pt-BR");
 

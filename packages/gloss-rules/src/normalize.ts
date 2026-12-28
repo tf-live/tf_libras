@@ -129,12 +129,53 @@ function spelledNumbers(text: string): string {
 }
 
 const FILLERS =
-  /(^|[\s,])(?:né|ahn?|hã|hum+|éé+|tipo assim|quer dizer|sabe assim|digamos assim)(?=[\s,.!?]|$)/giu;
+  /(^|[\s,])(?:né|eh+|ahn?|hã|hum+|éé+|tipo assim|quer dizer|sabe assim|digamos assim)(?=[\s,.!?]|$)/giu;
+
+/** Jeito de falar que, ao pé da letra, daria o sinal errado. */
+const COLLOQUIAL: ReadonlyArray<readonly [RegExp, string]> = [
+  // "impossível, né?" afirma; se virasse pergunta, o rosto do sinal mudaria.
+  [/\s*,\s*(?:né|tá|tá bom|viu|ok)\s*\?/giu, "."],
+  // "tá" no fim é só confirmação; no meio é "está".
+  [
+    /(?<!(?:^|[^\p{L}])(?:você|vocês|ele|ela|eu|não|como|já|onde|gente|tudo|aqui|ali|lá|bem|isso))\s+tá(?=\s*(?:[.,!]|$))/giu,
+    "",
+  ],
+  [/(?<!\p{L})tá(?!\p{L})/giu, "está"],
+  [/(?<!\p{L})tô(?!\p{L})/giu, "estou"],
+  [/(?<!\p{L})tava(m?)(?!\p{L})/giu, "estava$1"],
+  [/(?<!\p{L})cê(?!\p{L})/giu, "você"],
+  [/(?<!\p{L})(d|pel)a gente(?!\p{L})/giu, "de nós"],
+  [/(?<!\p{L})graças (?:a|ao|aos|à|às)(?!\p{L})(?! deus)/giu, "por causa de"],
+  [/(?<!\p{L})vest(?:ir|iu|iram|ido|imos|indo|e|em) a camisa(?!\p{L})/giu, "dedicar"],
+  [/(?<!\p{L})gostar(?:ia|iam|íamos)(?:\s+(?:de|é|eh))*(?=\s+\p{L}+r(?!\p{L}))/giu, "quero"],
+  // "tem que fazer": em Libras é PRECISAR, não TER.
+  [
+    /(?<!\p{L})(?:tem|têm|tenho|temos|tinha|teve|tiver) (?:que|de) (?=\p{L}+[aei]r(?!\p{L}))/giu,
+    "precisa ",
+  ],
+  [/(?<!\p{L})se por acaso(?!\p{L})/giu, "se"],
+  // "passou por uma reforma" não é passar roupa nem passar tempo: é ter tido uma reforma.
+  [
+    /(?<!\p{L})pass(?:ou|aram|ar|amos|a|am) por (?=(?:um|uma|uns|umas|várias|muitas|grandes?)?\s*(?:reforma|mudança|cirurgia|transformaç|dificuldade|treinamento|process|crise|avaliaç|problema|momento|fase|período|situaç))/giu,
+    "teve ",
+  ],
+  [/(?<!\p{L})se não foss(?:e|em)(?!\p{L})/giu, "sem"],
+];
+
+function colloquial(input: string): string {
+  let text = input;
+  for (const [pattern, to] of COLLOQUIAL) text = text.replace(pattern, to);
+  return text;
+}
 
 export function normalizeSpeech(input: string): string {
   let text = input.normalize("NFC");
+  text = colloquial(text);
   text = text.replace(FILLERS, "$1");
   text = text.replace(/^\s*(?:então|bom|olha|bem|aí|daí)\s*,/iu, "");
+  // "Então fizemos": só liga a fala, e cada sinal a menos é atraso a menos.
+  text = text.replace(/^\s*(?:mas\s+|e\s+)?então\s+(?=\S)/iu, "");
+  text = text.replace(/(?<!\p{L})realmente(?!\p{L})/giu, "");
   // Repetições de gagueira: "vai, vai", "o som, o som".
   text = text.replace(
     /(^|[\s,])((?:[\p{L}]+\s+)?[\p{L}]+)(?:\s*,?\s+\2)+(?=[\s,.!?]|$)/giu,

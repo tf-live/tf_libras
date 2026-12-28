@@ -1,4 +1,4 @@
-﻿TF LIBRAS 0.2
+﻿TF LIBRAS 0.3
 Ouve português e sinaliza em Libras com uma pessoa virtual realista. Funciona sem internet.
 
 USAR

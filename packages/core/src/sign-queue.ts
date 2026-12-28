@@ -24,6 +24,8 @@ export interface SignQueueOptions {
   maxSpeed: number;
   /** Atraso (em velocidade 1) a partir do qual a reprodução acelera. */
   targetLagSeconds: number;
+  /** Atraso em que a velocidade máxima é atingida (padrão: `maxLagSeconds`). */
+  fullSpeedLagSeconds?: number;
   /** Atraso máximo; acima dele os itens pendentes mais antigos são descartados. */
   maxLagSeconds: number;
 }
@@ -129,8 +131,21 @@ export class SignQueue extends Emitter<SignQueueEvents> {
   enqueue(item: SignItem): void {
     this.#pending.push(item);
     this.#dropExcess();
+    this.#catchUp();
     this.#emitState();
     void this.#drain();
+  }
+
+  /** Chegou fala nova no meio de uma frase: acelera já, sem esperar a próxima. */
+  #catchUp(): void {
+    if (!this.#current || this.#options.fullSpeedLagSeconds === undefined) return;
+    const speed = this.#speedFor(this.#nominalLag());
+    if (speed <= this.#speed) return;
+    const now = this.#now();
+    // Refaz o início para o que já foi tocado continuar valendo na velocidade nova.
+    this.#currentStartedAt = now - ((now - this.#currentStartedAt) * this.#speed) / speed;
+    this.#speed = speed;
+    this.#renderer.setSpeed(speed);
   }
 
   /** Esvazia a fila e interrompe o sinal atual. */
@@ -175,9 +190,10 @@ export class SignQueue extends Emitter<SignQueueEvents> {
 
   #speedFor(nominalLag: number): number {
     const { baseSpeed, maxSpeed, targetLagSeconds, maxLagSeconds } = this.#options;
+    const full = this.#options.fullSpeedLagSeconds ?? maxLagSeconds;
     if (nominalLag <= targetLagSeconds) return baseSpeed;
-    if (nominalLag >= maxLagSeconds) return maxSpeed;
-    const ratio = (nominalLag - targetLagSeconds) / (maxLagSeconds - targetLagSeconds);
+    if (nominalLag >= full) return Math.max(baseSpeed, maxSpeed);
+    const ratio = (nominalLag - targetLagSeconds) / (full - targetLagSeconds);
     return Math.round((baseSpeed + (maxSpeed - baseSpeed) * ratio) * 100) / 100;
   }
 
@@ -233,7 +249,7 @@ export class SignQueue extends Emitter<SignQueueEvents> {
         try {
           await this.#renderer.play(item.gloss);
           if (generation === this.#generation) {
-            this.#learn(item, this.#now() - this.#currentStartedAt, speed);
+            this.#learn(item, this.#now() - this.#currentStartedAt, this.#speed);
           }
         } catch (error) {
           this.emit("error", error instanceof Error ? error : new Error(String(error)));

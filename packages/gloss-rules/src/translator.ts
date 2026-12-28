@@ -13,7 +13,7 @@ import {
   SINGULAR_EXCEPTIONS,
 } from "./lexicon";
 import { normalizeSpeech } from "./normalize";
-import { chooseSense, type Discourse, Discourse as DiscourseMemory } from "./senses";
+import { chooseSense, type Discourse, Discourse as DiscourseMemory, onlyVariant } from "./senses";
 import {
   COMMON_NAMES,
   PRO_PHRASES,
@@ -138,11 +138,11 @@ function participleVerb(word: string, vocabulary?: Vocabulary): string | undefin
 /** Subjuntivos irregulares, comuns em avisos ("quem tiver", "façam"). */
 const SUBJUNCTIVE = new Map(
   Object.entries({
-    ter: "tiver tiverem tivermos tivesse tivessem",
-    fazer: "faça façam façamos fizer fizerem fizesse",
-    poder: "puder puderem pudermos possa possam",
-    querer: "quiser quiserem queira queiram quisesse",
-    saber: "souber souberem saiba saibam",
+    ter: "tiver tiverem tivermos tivesse tivessem tivéssemos teríamos teriam teria",
+    fazer: "faça façam façamos fizer fizerem fizesse fizessem fizéssemos faria fariam faríamos",
+    poder: "puder puderem pudermos possa possam possamos pudesse pudessem pudéssemos poderíamos",
+    querer: "quiser quiserem queira queiram quisesse quisessem quiséssemos",
+    saber: "souber souberem saiba saibam soubesse soubessem",
     vir: "vier vierem venha venham venhamos",
     trazer: "traga tragam trouxer trouxerem",
     dizer: "diga digam disser disserem",
@@ -158,6 +158,16 @@ const SUBJUNCTIVE = new Map(
   }).flatMap(([lemma, forms]) => forms.split(" ").map((form) => [form, lemma] as const)),
 );
 
+const TER_FORMS = new Set(
+  "ter terem termos tenho tem têm temos tinha tinham teria teriam tivesse tivessem tendo".split(
+    " ",
+  ),
+);
+/** "tem sentido", "tem cuidado": substantivos com cara de particípio. */
+const NOT_PERFECT = new Set(
+  "sentido cuidado resultado estado mercado partido pedido lado".split(" "),
+);
+
 const TIME_FIRST = new Set(["ONTEM", "HOJE", "AMANHÃ", "ANTEONTEM"]);
 
 const SINGULAR_RULES: ReadonlyArray<readonly [RegExp, string]> = [
@@ -168,6 +178,8 @@ const SINGULAR_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/éis$/, "el"],
   [/óis$/, "ol"],
   [/ns$/, "m"],
+  // "milagres", "semestres", "livres": o "e" é da palavra.
+  [/([bcdfgptv]r)es$/, "$1e"],
   [/([rz])es$/, "$1"],
   [/([aeiouã])s$/, "$1"],
 ];
@@ -205,6 +217,7 @@ const SKIP_BEFORE_VERB = new Set([
   "também",
   "já",
   "ainda",
+  "nem",
   "só",
   "agora",
   "logo",
@@ -239,7 +252,10 @@ function glossVerb(
   if (verb.kind === "1sg") {
     // Com "eu" antes ou no início da frase, já que o sujeito costuma ser omitido ("Moro em...").
     const previous = previousWord(tokens, index, SKIP_BEFORE_VERB);
-    return previous === undefined || previous === "eu" ? verb.lemma : undefined;
+    if (previous === undefined || previous === "eu") return verb.lemma;
+    // "E abro agora": depois de conjunção, se a palavra não for também um sinal.
+    const joined = /^(?:e|então|mas|agora|aí)$/.test(previous);
+    return joined && vocabulary && !vocabulary.has(toSign(word)) ? verb.lemma : undefined;
   }
   const previous = tokens[index - 1]?.word;
   return previous && DETERMINERS.has(previous) ? undefined : verb.lemma;
@@ -305,6 +321,8 @@ class GlossBuilder {
   /** Em Libras, o tempo costuma abrir a frase: situa a ação antes de contá-la. */
   timeFirst(): void {
     const at = this.#signs.findIndex((sign) => TIME_FIRST.has(sign.gloss));
+    // "até hoje" fica junto.
+    if (this.#signs[at - 1]?.gloss === "ATÉ") return;
     if (at > 0) this.#signs.unshift(...this.#signs.splice(at, 1));
   }
 
@@ -357,10 +375,18 @@ function glossSentence(sentence: string, vocabulary?: Vocabulary, pro?: GlossCon
   const starts: number[] = [];
   tokens.reduce((at, token) => (starts.push(at), at + token.word.split(" ").length), 0);
   const has = (sign: string) => vocabulary?.has(sign) ?? false;
-  const sense = (sign: string, i: number) =>
-    pro
-      ? chooseSense(sign, words, starts[i] ?? 0, has, pro.discourse, pro.glossary?.sentidos)
-      : sign;
+  const sense = (sign: string, i: number) => {
+    if (!pro) return sign;
+    const at = starts[i] ?? 0;
+    const chosen = chooseSense(sign, words, at, has, pro.discourse, pro.glossary?.sentidos);
+    if (!vocabulary || has(chosen) || chosen !== sign) return chosen;
+    const word = words[at] ?? "";
+    // "Santos" e "Natividade" também são sobrenomes: só viram cidade depois de "em", "para".
+    const capital =
+      /^\p{Lu}\p{Ll}/u.test(cased[at] ?? "") &&
+      (!COMMON_NAMES.has(word) || /^(?:em|para|até|cidade)$/.test(words[at - 1] ?? ""));
+    return onlyVariant(sign, vocabulary, capital) ?? chosen;
+  };
 
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i] as Token;
@@ -385,6 +411,19 @@ function glossSentence(sentence: string, vocabulary?: Vocabulary, pro?: GlossCon
       }
       if (word === "se" && i === 0 && marker !== "[INTERROGAÇÃO]") {
         output.push("SE");
+        continue;
+      }
+      // "por terem colaborado e ajudado": o que se sinaliza é a ação, não o "ter".
+      const perfect = TER_FORMS.has(word) && participleVerb(next ?? "", vocabulary);
+      if (perfect && /[aií]d[oa]$/.test(next ?? "") && !NOT_PERFECT.has(next ?? "")) {
+        let k = i + 1;
+        for (; k < tokens.length; k++) {
+          const verb =
+            tokens[k]?.word === "e" ? "" : participleVerb(tokens[k]?.word ?? "", vocabulary);
+          if (verb === undefined) break;
+          if (verb) output.push(sense(toSign(verb), k), true);
+        }
+        i = k - 1;
         continue;
       }
       if (SER_PASSIVE.has(tokens[i - 1]?.word ?? "")) {
@@ -440,6 +479,7 @@ function glossSentence(sentence: string, vocabulary?: Vocabulary, pro?: GlossCon
     }
     if (COPULA.has(word)) continue;
     if (IR_AUXILIARY.has(word)) {
+      if (pro && (next === "ser" || next === "estar")) continue;
       // "vou estudar" → ESTUDAR (o futuro fica nos advérbios de tempo, como no VLibras);
       // "vamos comemorar" é um convite: VAMOS.
       if (word === "vamos" && next && isInfinitive(next)) output.push("VAMOS");
@@ -468,7 +508,7 @@ function glossSentence(sentence: string, vocabulary?: Vocabulary, pro?: GlossCon
       !has(toSign(word)) &&
       !has(toSign(singular(word)))
     ) {
-      output.push(toSign(word));
+      output.push(sense(toSign(word), i));
       continue;
     }
 

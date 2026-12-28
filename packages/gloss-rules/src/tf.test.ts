@@ -38,3 +38,25 @@ describe("TF Libras", () => {
     expect(toGlossPro("Tiago, ti efe.", V, { glossary })).toBe("T I A G O BANCO [PONTO]");
   });
 });
+
+describe("fala real de evento", () => {
+  const W = new Set(
+    `AUDITÓRIO TER REFORMA PASSAR PASSAR&ROUPA PASSAR&TEMPO SEMANA LIMPAR NÓS BOA TARDE TODOS
+     AJUDAR COLABORAR MILAGRE FAZER ACABAR&TERMINAR SANTOS&CIDADE EVENTO MARIA ABRIR AGORA FALA
+     DEDICAR TÉCNICO FOR&INFORMÁTICA CHOVER POR_CAUSA CONSEGUIR`.split(/\s+/),
+  );
+  it.each([
+    ["O auditório não passou por uma reforma.", "AUDITÓRIO NÃO_TER REFORMA [PONTO]"],
+    ["Nós passamos uma semana limpando, tá.", "NÓS PASSAR&TEMPO SEMANA LIMPAR [PONTO]"],
+    ["Boa tarde a todos.", "BOA TARDE TODOS [PONTO]"],
+    ["Eh por terem colaborado e ajudado.", "COLABORAR AJUDAR [PONTO]"],
+    ["Os técnicos fizeram milagres.", "TÉCNICO FAZER MILAGRE [PONTO]"],
+    ["Os técnicos vestiram a camisa.", "TÉCNICO DEDICAR [PONTO]"],
+    ["O evento acabou.", "EVENTO ACABAR&TERMINAR [PONTO]"],
+    ["O evento em Santos.", "EVENTO SANTOS&CIDADE [PONTO]"],
+    ["O evento acabou, né?", "EVENTO ACABAR&TERMINAR [PONTO]"],
+    ["E abro agora a fala.", "ABRIR AGORA FALA [PONTO]"],
+  ])("%s", (a, b) => expect(toGlossPro(a, W)).toBe(b));
+  it("não usa sinal de informática para palavra comum", () =>
+    expect(toGlossPro("Se for chover.", W)).not.toContain("INFORMÁTICA"));
+});

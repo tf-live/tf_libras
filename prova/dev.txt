@@ -10,7 +10,7 @@ Muito obrigado pela presença de vocês.;OBRIGADO|AGRADECER PRESENÇA;OBRIGAR
 Muito obrigada pela presença de todos.;OBRIGADO|AGRADECER PRESENÇA;OBRIGAR OBRIGADA
 A reunião foi cancelada por causa da chuva.;REUNIÃO CANCELAR CHUVA;IR CANCELADA
 O show será adiado.;SHOW ADIAR;SER ADIADO
-Onde fica a saída de emergência?;ONDE SAIR EMERGÊNCIA [INTERROGAÇÃO];SAÍDA
+Onde fica a saída de emergência?;ONDE SAIR|SAÍDA&PORTA EMERGÊNCIA [INTERROGAÇÃO];SAÍDA
 Vamos aplaudir a nossa equipe!;APLAUDIR EQUIPE;
 Ontem eu trabalhei até tarde.;ONTEM EU TRABALHAR;
 Eu fui ao banco sacar dinheiro.;BANCO&DINHEIRO;BANCO BANCO&SENTAR

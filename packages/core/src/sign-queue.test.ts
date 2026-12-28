@@ -46,6 +46,19 @@ describe("SignQueue", () => {
     expect(renderer.speeds).toEqual([1.3]);
   });
 
+  it("acelera no meio da frase quando chega fala nova", async () => {
+    const renderer = new FakeRenderer();
+    const queue = new SignQueue(
+      renderer,
+      { secondsPerSign: 1, targetLagSeconds: 3, fullSpeedLagSeconds: 13, maxSpeed: 2 },
+      () => 0,
+    );
+    queue.enqueue(item("a", 3));
+    await flush();
+    queue.enqueue(item("b", 5));
+    expect(renderer.speeds).toEqual([1.5]);
+  });
+
   it("descarta os pendentes mais antigos quando o atraso passa do máximo", async () => {
     const renderer = new FakeRenderer();
     const queue = new SignQueue(renderer, { secondsPerSign: 1, maxLagSeconds: 10 }, () => 0);
