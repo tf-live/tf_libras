@@ -23,6 +23,7 @@ Caderno do Nemer para o TF Libras. Situação: **RASCUNHO**. Nenhuma pessoa surd
 | A boca forma a palavra do próprio sinal, sem voz, e nunca a frase falada em português | FATO: a articulação-boca faz parte da Libras e ajuda a separar sinais parecidos; o cuidado de quem interpreta é não trazer a estrutura do português. A forma, o tamanho e em quais sinais são HIPÓTESE | 8, 9, 10 |
 | O olhar fica em quem assiste, passeia pela plateia e às vezes acompanha a mão. Na pergunta e na negação ele não sai de quem assiste | HIPÓTESE | |
 | Quanto cada expressão pesa no rosto | HIPÓTESE | |
+| No fim da frase, a expressão se desfaz em quase meio segundo | HIPÓTESE | |
 
 ## Mão e ritmo
 
@@ -33,6 +34,8 @@ Caderno do Nemer para o TF Libras. Situação: **RASCUNHO**. Nenhuma pessoa surd
 | Perto de 1 segundo por sinal, e até 1,7 vez mais depressa quando a fala não para | HIPÓTESE | |
 | Vaivém repetido na gravação (três, quatro vezes) fica em duas idas e voltas | PRÁTICA, a conferir: a gravação é de dicionário, mais lenta que a conversa | |
 | As duas mãos na distância gravada, com a mão aberta ou fechada | Engenharia: a conta original media a mão fechada e juntava as mãos. Atingia uns 9 mil dos 17 mil sinais em que uma mão chega perto da outra. Consertado em 28/12/2026 | |
+| Punho fechado: os dedos dobrados se juntam e encostam na palma. A dobra da base, que dá a forma do sinal, não muda | Engenharia, a conferir: na gravação sobrava um vão entre os dedos | |
+| A mão de apoio desce em cerca de meio segundo quando a vez dela acaba | PRÁTICA, a conferir: na gravação o braço cai solto, a 4 metros por segundo | |
 | A palavra FALA usa o sinal FALAR | Engenharia: a gravação de FALA dura 22 segundos e travaria a fila | |
 | Números de 1 a 4 com a palma para a frente | VARIAÇÃO: em Libras, contar e numerar têm formas diferentes, e não achei fonte que diga qual é qual | |
 
@@ -55,6 +58,7 @@ Caderno do Nemer para o TF Libras. Situação: **RASCUNHO**. Nenhuma pessoa surd
 4. Os sinais que mudam na região do evento.
 5. Se os sinais espelhados ficaram naturais.
 6. Se a boca ajuda, atrapalha ou distrai. Dá para desligar no painel.
+7. Se o punho fechado e os sinais de duas mãos juntas estão na forma certa.
 
 A página **Teste com pessoas surdas**, no painel, mostra 32 frases e grava as respostas. O roteiro está em [avaliacao/protocolo.md](avaliacao/protocolo.md).
 

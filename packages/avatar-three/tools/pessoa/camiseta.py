@@ -62,7 +62,7 @@ def barra(X,f):
   return Y
 BOCA=.7075   # onde a manga acaba: 7 mm depois da emenda da mão com o antebraço
 # meia altura e meia largura da manga (m) dali até a mão: punho de homem adulto tem uns 6 cm por 4, e o da base era de criança
-PULSO=np.array([[.585,.0350,.0378],[.610,.0305,.0348],[.635,.0261,.0318],[.660,.0236,.0298],[.685,.0227,.0299],[.697,.0220,.0320],[.702,.0100,.0100]])
+PULSO=np.array([[.585,.0350,.0378],[.610,.0305,.0348],[.635,.0261,.0318],[.660,.0236,.0298],[.685,.0223,.0296],[.697,.0212,.0298],[.702,.0100,.0100]])
 def punho(X,f,pele):
   """Manga de malha: cobre o punho e fecha em volta dele, sem folga. `pele`: a mão e o antebraço prontos."""
   e,c=np.unique(np.sort(np.concatenate([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]),1),axis=0,return_counts=True); beira=np.unique(e[c==1]); beira=beira[np.abs(X[beira,0])>.65]; Y=X.copy(); cy,cz=1.3600,.0200; giro=lambda v:np.arctan2(v[:,1]-cy,v[:,2]-cz)

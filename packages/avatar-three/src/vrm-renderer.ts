@@ -8,8 +8,10 @@ import {
   blendPoses,
   copyPose,
   fade,
+  smoothstep,
   TimelinePlayer,
 } from "./player";
+import { SettlingArm } from "./settling";
 import { type FaceChannel, type Pose, type SignClip, SignPack } from "./sign-pack";
 import {
   type ExpressionCueName,
@@ -179,6 +181,9 @@ interface ActivePlay {
   resolve: () => void;
 }
 
+const SIDES: readonly HandSide[] = ["left", "right"];
+/** Em quanto tempo a expressão some depois da frase (s). */
+const FACE_SETTLE = 0.45;
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 3;
 
@@ -198,9 +203,14 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
   #held: readonly ContactSample[] = [];
   /** Os que valiam quando a frase acabou, para soltar aos poucos. */
   #letGo: readonly ContactSample[] = [];
+  readonly #settling = { left: new SettlingArm("left"), right: new SettlingArm("right") };
   /** Pose de onde as mãos saem para o descanso, e há quanto tempo. */
   readonly #from: Pose = new Map();
   #idle = Number.POSITIVE_INFINITY;
+  /** Rosto do quadro anterior, e o do fim da última frase com o tempo desde então. */
+  #face: ReadonlyMap<string, number> = new Map();
+  #leaving: ReadonlyMap<string, number> = new Map();
+  #left = 0;
   #contacts: boolean;
   #loading?: Promise<void>;
   #stopLoop?: () => void;
@@ -384,10 +394,28 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
     if (!active) return;
     this.#from.clear();
     copyPose(this.#pose, this.#from);
+    // O que faltava descer já está na pose de onde as mãos saem.
+    for (const side of SIDES) this.#settling[side].reset();
     this.#letGo = this.#held;
     this.#idle = 0;
+    this.#leaving = this.#face;
+    this.#left = 0;
     this.#stage.blink?.();
     active.resolve();
+  }
+
+  /**
+   * A expressão de uma frase que acabou some aos poucos, por baixo da expressão da frase
+   * seguinte. Desligada de uma vez, ela dava um tique no rosto.
+   */
+  #fadeFace(expressions: Map<string, number>, dt: number): void {
+    this.#left += dt;
+    const stays = 1 - smoothstep(this.#left / FACE_SETTLE);
+    for (const [name, weight] of stays > 0 ? this.#leaving : []) {
+      const w = weight * stays;
+      if (w > (expressions.get(name) ?? 0)) expressions.set(name, w);
+    }
+    this.#face = expressions;
   }
 
   #tick(dt: number): void {
@@ -406,6 +434,7 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
           total: segments.length,
         });
       }
+      for (const side of SIDES) this.#settling[side].step(this.#pose, frame.idle[side], dt);
       applyHeadTurn(this.#pose, frame.headYaw, frame.headPitch);
       applyHandShift(this.#pose, frame.handShift);
       if (this.#contacts) contacts = frame.contacts;
@@ -443,9 +472,11 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
       if (u >= 1) copyPose(this.#rest, this.#pose);
       else blendPoses(this.#from, this.#rest, eased, this.#pose);
       contacts = eased < 1 ? fade(this.#letGo, 1 - eased) : [];
+      for (const side of SIDES) this.#settling[side].step(this.#pose, 0, dt);
       for (const [bone, q] of this.#pose) if (!this.#rest.has(bone)) q.slerp(IDENTITY, u);
     }
     this.#held = contacts;
+    this.#fadeFace(expressions, dt);
     this.#clock += dt;
     copyPose(this.#pose, this.#out);
     if (this.#breathing) applyBreathing(this.#out, this.#clock);

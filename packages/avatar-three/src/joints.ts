@@ -127,6 +127,16 @@ float sleeveFold( vec3 p ) {
   }
   return 0.0052 * gather * height * smoothstep( -0.65, 0.45, inner );
 }
+/** Quanto este ponto fica espremido dentro do cotovelo dobrado (0 a 1): ali não chega luz. */
+float insideElbow( vec3 p ) {
+  int arm = p.x > 0.0 ? 0 : 1;
+  float s = ( abs( p.x ) - ${glsl(ELBOW.x)} ) / 0.052;
+  float shut = jointFold[ arm ].z * exp( - s * s );
+  if ( shut < 0.01 ) return 0.0;
+  vec4 crook = elbowCrook[ arm ];
+  vec2 around = normalize( p.yz - vec2( ${glsl(ELBOW.y)}, ${glsl(ELBOW.z)} ) );
+  return shut * smoothstep( 0.05, 0.75, dot( around, normalize( mix( crook.xy, crook.zw, smoothstep( -0.03, 0.03, s ) ) ) ) );
+}
 `;
 
 /** Inclina a superfície conforme o relevo `fold`; as medidas são em metros. */
@@ -220,8 +230,8 @@ export class JointShape {
       Math.cos(angle),
       MathUtils.smoothstep(angle, FOLD_START, FOLD_FULL),
       MathUtils.smoothstep(angle, POINT_START, POINT_FULL),
-      // De braço solto para o lado do corpo (0) a acima do ombro (1).
-      MathUtils.smoothstep(before.y, -0.8, -0.2),
+      // De braço solto para o lado do corpo (0) a mais de 60 graus dele (1).
+      MathUtils.smoothstep(before.y, -0.87, -0.42),
     );
     // Com o braço reto não há lado de fora: vale o do quadro anterior.
     if (angle > 0.05) {

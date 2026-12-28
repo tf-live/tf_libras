@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from "three";
 import { armBones } from "./body";
-import type { ContactSample } from "./contacts";
+import type { ContactSample, HandSide } from "./contacts";
 import type { MouthShape } from "./mouthing";
 import type { FaceChannel, Pose, SignClip } from "./sign-pack";
 import type { ExpressionCueName, Segment, Timeline } from "./timeline";
@@ -149,6 +149,8 @@ export interface PlayerFrame {
   handShift: number;
   /** Contatos das mãos a corrigir com IK (já com os pesos do crossfade). */
   contacts: ContactSample[];
+  /** Quanto cada mão está esperando, fora do sinal (0 a 1). */
+  idle: Record<HandSide, number>;
 }
 
 /**
@@ -194,6 +196,7 @@ export class TimelinePlayer {
     contacts: ContactSample[],
     face: Map<FaceChannel, number>,
     weight: number,
+    waiting: Record<HandSide, number>,
   ): Pose {
     const clip = segment.clip ? this.#clips.get(segment.clip) : undefined;
     if (!clip) return copyPose(this.#initial, out);
@@ -206,6 +209,7 @@ export class TimelinePlayer {
       for (const side of ["left", "right"] as const) {
         const idle = clip.tempo?.idle(side, time) ?? 0;
         if (idle <= 0) continue;
+        waiting[side] += weight * idle;
         for (const bone of armBones(side)) {
           const q = this.#rest.get(bone);
           if (q) (out.get(bone) ?? newBone(out, bone)).slerp(q, idle);
@@ -236,6 +240,7 @@ export class TimelinePlayer {
     const segment = segments[index];
     const contacts: ContactSample[] = [];
     const face = new Map<FaceChannel, number>();
+    const idle = { left: 0, right: 0 };
     if (segment) {
       const into = t - segment.start;
       if (into < segment.blend) {
@@ -249,11 +254,12 @@ export class TimelinePlayer {
               contacts,
               face,
               1 - u,
+              idle,
             )
           : this.#initial;
         if (!prev) contacts.push(...fade(this.#held, 1 - u));
         const arriving = -glide(segment.blend - into, segment.arrive);
-        const b = this.#sampleSegment(segment, arriving, this.#b, contacts, face, u);
+        const b = this.#sampleSegment(segment, arriving, this.#b, contacts, face, u, idle);
         if (this.#blending !== index) this.#path.clear();
         this.#blending = index;
         blendPoses(a, b, u, out, this.#path);
@@ -261,7 +267,7 @@ export class TimelinePlayer {
         const local = into - segment.blend;
         const length = playLength(segment);
         const at = local <= length ? local : length + glide(local - length, segment.leave);
-        this.#sampleSegment(segment, at, out, contacts, face, 1);
+        this.#sampleSegment(segment, at, out, contacts, face, 1, idle);
       }
     } else {
       copyPose(this.#initial, out);
@@ -290,7 +296,7 @@ export class TimelinePlayer {
       const w = cue.weight * envelope(t, cue.start, cue.end);
       if (w > (mouth.get(cue.shape) ?? 0)) mouth.set(cue.shape, w);
     }
-    return { segment, expressions, face, mouth, headYaw, headPitch, handShift, contacts };
+    return { segment, expressions, face, mouth, headYaw, headPitch, handShift, contacts, idle };
   }
 }
 

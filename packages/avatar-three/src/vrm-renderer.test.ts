@@ -372,8 +372,20 @@ describe("VrmRenderer (contrato do AvatarRenderer)", () => {
     expect(stage.last.expressions.get("surprised")).toBeCloseTo(1);
     renderer.stop();
     await play;
-    await stage.advance(0.1);
+    await stage.advance(0.5);
     expect(stage.last.expressions.size).toBe(0);
+  });
+
+  it("a expressão some aos poucos no fim da frase, mesmo com outra em seguida", async () => {
+    const { stage, renderer } = await setup(["surprised", "browDown"]);
+    void renderer.play("CASA [INTERROGAÇÃO]").then(() => renderer.play("EU"));
+    await stage.advance(4);
+    const weights = stage.frames.map((frame) => frame.expressions.get("surprised") ?? 0);
+    const jumps = weights.slice(1).map((w, i) => Math.abs(w - (weights[i] ?? 0)));
+    expect(Math.max(...weights)).toBeCloseTo(1);
+    expect(weights.at(-1)).toBe(0);
+    // Entra em 0,15 s, que é o tempo de erguer a sobrancelha, e nunca cai de uma vez.
+    expect(Math.max(...jumps)).toBeLessThan(0.17);
   });
 
   it("toca as expressões gravadas no clipe com as expressões do modelo", async () => {

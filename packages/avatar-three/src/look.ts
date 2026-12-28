@@ -126,7 +126,9 @@ const SKIN_LEVELS = `
   // Na própria mão a conta não vale: ela mesma é a mão.
   float reached = portrait > 0.0 ? mix( 1.0, handShade( - vViewPosition, geometryNormal ), portrait ) : 1.0;
   vec3 litSkin = ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse ) * SKIN_LEVEL;
-  reflectedLight.directDiffuse = mix( material.diffuseContribution, litSkin, mix( 0.90, 0.55, portrait ) );
+  // O pescoço fica embaixo do queixo: a luz da cena, que vem de cima, o deixava mais escuro que na foto.
+  float throat = portrait * smoothstep( 1.505, 1.470, vBind.y );
+  reflectedLight.directDiffuse = mix( material.diffuseContribution, litSkin, mix( 0.90, 0.55 - 0.40 * throat, portrait ) );
   // A sombra na pele é quente: o vermelho atravessa mais.
   reflectedLight.directDiffuse *= pow( vec3( reached ), vec3( 0.86, 1.06, 1.14 ) ) * pow( vec3( browShade( vBind ) ), vec3( 0.85, 1.0, 1.05 ) );
   reflectedLight.indirectDiffuse = vec3( 0.0 );
@@ -214,6 +216,7 @@ const CLOTH_LEVELS = `
   // Com o braço erguido, a frente da axila vira uma dobra funda: o peito escurece até ela.
   vec2 pit = vec2( abs( vBind.x ) - 0.166, 0.75 * ( vBind.y - 1.322 ) ) / 0.052;
   inner *= 1.0 - 0.78 * jointFold[ vBind.x > 0.0 ? 0 : 1 ].w * exp( - dot( pit, pit ) );
+  inner *= 1.0 - 0.72 * insideElbow( vBind );
   // A mão perto do peito tira a luz do pano.
   float torso = smoothstep( 0.30, 0.22, abs( vBind.x ) );
   if ( torso > 0.0 ) inner *= mix( 1.0, handShade( - vViewPosition, geometryNormal ), torso );

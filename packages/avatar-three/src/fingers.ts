@@ -1,17 +1,24 @@
 import { MathUtils, Quaternion, Vector3 } from "three";
 import type { BodySample } from "./collision";
 import type { BoneLookup, HandSide } from "./contacts";
+import { Follower } from "./follower";
 
 /**
- * Dedo dobrado encosta na palma, e não entra nela.
+ * Mão fechada de verdade: o dedo dobrado encosta na palma, sem entrar nela, e no vizinho.
  *
- * As mãos gravadas têm outras proporções: aqui a ponta do dedo fechado atravessava a palma e
- * sobrava um toco. A última junta abre até a ponta encostar; se não bastar, a do meio abre um
- * pouco. A junta da base, que dá a forma do sinal, não muda.
+ * As mãos gravadas têm outras proporções. Aqui a ponta do dedo fechado atravessava a palma e
+ * sobrava um toco: a última junta abre até a ponta encostar e, se não bastar, a do meio abre um
+ * pouco. E entre um dedo e outro do punho sobrava um vão: eles se juntam em volta do médio. O
+ * quanto a base do dedo dobra, que dá a forma do sinal, não muda.
  */
 
 const SIDES: HandSide[] = ["left", "right"];
 const FINGERS = ["Index", "Middle", "Ring", "Little"];
+/** Com esta soma de dobras (rad) o dedo começa a contar como fechado, e com esta outra já está. */
+const CLOSED = { from: 1.9, to: 2.7 };
+/** Quanto um dedo do punho pode vir para o lado (rad), e a rapidez com que ele vem (rad/s). */
+const GATHER = 0.36;
+const GATHER_RATE = 22;
 /** Quanto a junta do meio pode abrir (rad). */
 const MIDDLE_GIVES = 0.7;
 /** Trecho da palma, contado da base do dedo para o punho, onde a ponta encosta (m). */
@@ -25,13 +32,15 @@ interface Finger {
   bones: [number, number, number];
   /** Da linha das juntas até onde o centro da ponta para, com o dedo encostado na palma. */
   palm: number;
+  /** Largura do dedo no meio. */
+  wide: number;
 }
 
 /** Mede os dedos e a palma na malha em pose T, com as palmas para baixo. */
 export function fitFingers(samples: Iterable<BodySample>, bone: BoneLookup): Finger[] {
   const byBone = new Map<string, Vector3[]>();
   for (const { position, bone: name } of samples) {
-    if (!/Hand$|Distal$/.test(name)) continue;
+    if (!/Hand$|Intermediate$|Distal$/.test(name)) continue;
     const list = byBone.get(name);
     if (list) list.push(position);
     else byBone.set(name, [position]);
@@ -65,7 +74,11 @@ export function fitFingers(samples: Iterable<BodySample>, bone: BoneLookup): Fin
         middle.distanceTo(last),
         reach - radius,
       ];
-      fingers.push({ side, joints, bones, palm });
+      const across = (byBone.get(joints[1]) ?? [])
+        .filter((p) => Math.abs(p.clone().sub(middle).dot(along) / bones[1] - 0.5) < 0.2)
+        .map((p) => p.z);
+      const wide = across.length ? Math.max(...across) - Math.min(...across) : 0;
+      fingers.push({ side, joints, bones, palm, wide });
     }
   }
   return fingers;
@@ -113,4 +126,61 @@ export function keepFingersOut(bone: BoneLookup, fingers: readonly Finger[]): vo
       nodes[i + 1]?.quaternion.multiply(turn);
     });
   }
+}
+
+/** Junta os dedos de um punho fechado: cada um vem até o vizinho do lado do médio. */
+export class Fist {
+  readonly #turns = new Map<string, Follower>();
+
+  /** Os ossos são os normalizados, já na pose do quadro. */
+  apply(bone: BoneLookup, fingers: readonly Finger[], dt: number): void {
+    const turn = new Quaternion();
+    for (const side of SIDES) {
+      const [index, middle, ring, little] = FINGERS.map((name) =>
+        fingers.find((f) => f.joints[0] === `${side}${name}Proximal`),
+      );
+      for (const [finger, next] of [
+        [index, middle],
+        [ring, middle],
+        [little, ring],
+      ]) {
+        if (!finger || !next) continue;
+        const [own, other] = [firstBone(bone, finger), firstBone(bone, next)];
+        if (!own || !other) continue;
+        // De lado na mão é o eixo Z. Uma falange dobrada anda de lado girando em volta da palma.
+        const away = other.end.z - own.end.z;
+        const gap = Math.max(0, Math.abs(away) - (finger.wide + next.wide) / 2);
+        const closed = shut(bone, finger) * shut(bone, next);
+        const asked = Math.sign(away) * closed * Math.min(GATHER, gap / finger.bones[0]);
+        // O dedo fecha depressa, e vir para o lado no mesmo tempo dava um tranco.
+        const follower = this.#turns.get(finger.joints[0]) ?? new Follower(GATHER_RATE);
+        this.#turns.set(finger.joints[0], follower);
+        const angle = follower.step(asked, dt);
+        if (Math.abs(angle) < 1e-4) continue;
+        own.node.quaternion.premultiply(
+          turn.setFromAxisAngle(own.along.clone().cross(ACROSS).normalize(), angle),
+        );
+      }
+    }
+  }
+}
+
+const ACROSS = new Vector3(0, 0, 1);
+
+/** Quanto o dedo está fechado (0 a 1). */
+function shut(bone: BoneLookup, { side, joints }: Finger): number {
+  const sign = side === "right" ? 1 : -1;
+  const [a, b] = joints.map((name) => {
+    const q = bone(name)?.quaternion;
+    return q ? sign * 2 * Math.atan(q.z / (q.w || 1e-9)) : 0;
+  });
+  return MathUtils.smoothstep((a ?? 0) + (b ?? 0), CLOSED.from, CLOSED.to);
+}
+
+/** A primeira falange no referencial da mão: o osso, a direção dela e onde ela acaba. */
+function firstBone(bone: BoneLookup, { side, joints, bones }: Finger) {
+  const node = bone(joints[0]);
+  if (!node) return null;
+  const along = new Vector3(side === "right" ? -1 : 1, 0, 0).applyQuaternion(node.quaternion);
+  return { node, along, end: node.position.clone().addScaledVector(along, bones[0]) };
 }

@@ -9,10 +9,10 @@ Faz `assets/pessoa.vrm` e `assets/pessoa-leve.vrm` a partir de `assets/autolibra
 | Roteiro | O que faz |
 |---|---|
 | `texturas.py` | Tira do modelo original as texturas dos olhos e da roupa |
-| `pessoa.py` | Remodela a cabeça e as orelhas pelo contorno e pelos traços da foto |
-| `ombros.py` | Sobe o trapézio até o contorno da foto, na pele e na roupa |
+| `pessoa.py` | Remodela a cabeça, as orelhas e o volume do cabelo pelo contorno e pelos traços da foto |
+| `ombros.py` | Sobe o trapézio até o contorno da foto, arredonda o ombro e o cotovelo, na pele e na roupa |
 | `pintar.py` | Põe a foto no rosto, no pescoço e nos olhos; completa a barba e a costeleta fio a fio, os lados e a nuca |
-| `corpo.py` | Põe a foto das mãos dedo por dedo, veste a malha, faz as dobras e alisa tudo |
+| `corpo.py` | Afina a base da mão até o punho, põe a foto das mãos dedo por dedo, veste a malha, faz as dobras e alisa tudo |
 | `camiseta.py` | Malha preta de gola careca, punho e antebraço dentro da manga |
 | `gola.py` | Ajusta a manga e a lateral ao corpo |
 | `sobrancelha.py` | Sobrancelha que sobe inteira e pálpebra que fecha lisa |
@@ -30,4 +30,10 @@ Para outra pessoa: foto de frente, com a mesma luz dos dois lados, fundo liso, 8
 - **Junta dobrada não pode achatar.** Misturar dois ossos numa faixa larga deixava o cotovelo parecendo cano cortado. A faixa é curta, e o programa arredonda a dobra (`src/joints.ts`, com as mesmas medidas de `corpo.py`).
 - **Pelo não estica.** A sobrancelha anda inteira; quem estica é a pele de cima e de baixo.
 - **O lado do rosto não sai da foto de frente.** De raspão, a barba virava uma faixa borrada: a pele ali é limpa e a barba é riscada fio a fio.
+- **Meça o corpo em centímetros.** O punho da base tinha 4 cm de largura, medida de criança, e a manga justa mostrou. Homem adulto tem uns 6 por 4 (`PULSO`, em `camiseta.py`).
+- **Olhe a mão de lado.** De frente ela estava certa; de lado era uma prancha com quina. A base afina até o punho, que tem uns dois terços da largura da palma, e o lado do mindinho é redondo.
+- **A lateral da cabeça se confere girando.** Costeleta, borda da barba, lóbulo e volume do cabelo somem na foto de frente e aparecem quando a cabeça vira.
+- **O punho da manga usa os pesos da pele de baixo.** Com pesos próprios, a boca da manga abria ou a pele furava o pano.
+- **Pano preto também tem medida.** Na foto ele vai de 16 a 45 (de 255), sem brilho de cetim e sem preto puro (`CLOTH_LEVELS`, em `src/look.ts`).
+- **Teste a piscada em cada expressão.** Com a testa franzida, a pálpebra afinava e o olho aparecia por dentro dela.
 - **Gente se julga inteira**: mão, ombro, roupa, pose parada e movimento pesam tanto quanto o rosto.

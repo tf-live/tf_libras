@@ -198,7 +198,14 @@ def junta(D,X,m,g1,g2,b1,b2,centro,faixa):
   return D
 COTOVELO,PUNHO=(.4308,.058),(.6841,.030)
 DV=solta_braco(DV,V); F=F[ve[F].all(1)]
-P2,N2,U2,F2,X2,D2=loop(V,F,al,UV,WD=DV); D2=junta(D2,P2,(np.abs(P2[:,0])>.64)&(np.abs(P2[:,0])<.73),ante,mao_,'lowerarm02','wrist',*PUNHO)
+# na foto o punho tem 68% da largura da palma, e a base da mão afina até ele; na malha ela entrava na manga com a largura toda, feito uma prancha
+# por distância do ombro (m): quanto fica do lado do mindinho, do lado do polegar e da espessura
+CALCANHAR=np.array([[.675,1,1,1],[.690,1.10,.92,.95],[.700,1.05,.89,.92],[.7075,.92,.81,.885],[.719,.865,.725,.93],[.729,.90,.80,.97],[.738,.96,.91,1],[.750,1,1,1]])
+def base_da_mao(V):
+  V=V.copy(); ax=np.abs(V[:,0]); m=(ax>.675)&(ax<.750)&(V[:,1]>1.2); mi,po,es=[np.interp(ax[m],CALCANHAR[:,0],CALCANHAR[:,k]) for k in(1,2,3)]; z=V[m,2]-.0195; V[m,2]=.0195+z*np.where(z<0,mi,po); V[m,1]=1.3590+(V[m,1]-1.3590)*es
+  # a borda do mindinho é redonda, e não uma parede
+  m=(ax>.735)&(ax<.840)&(V[:,1]>1.2)&(V[:,2]<-.008); h=np.interp(ax[m],[.735,.775,.805,.840],[.0185,.0160,.0122,.0110]); u=np.clip(np.abs(V[m,1]-np.interp(ax[m],[.735,.775,.805,.840],[1.3585,1.3555,1.3550,1.3550]))/h,0,1.2); V[m,2]+=.0036*u**2.5*smooth(.735,.750,ax[m])*smooth(.840,.820,ax[m]); return V
+P2,N2,U2,F2,X2,D2=loop(base_da_mao(V),F,al,UV,WD=DV); D2=junta(D2,P2,(np.abs(P2[:,0])>.64)&(np.abs(P2[:,0])<.73),ante,mao_,'lowerarm02','wrist',*PUNHO)
 # debaixo da gola a pele afunda: na malha com poucos pontos, uma quina dela aparecia por cima do pano
 m_=(P2[:,1]>1.38)&(P2[:,1]<1.52)&(np.abs(P2[:,0])<.115); fb_=fora_da_beirada(P2[m_],q_L,o_L); P2[m_]-=N2[m_]*(smooth(.0005,.0065,fb_)*(.0060 if LEVE else .0035))[:,None]
 # o começo da mão, que fica debaixo do punho da manga, encolhe: a pele nunca fura o pano
@@ -214,9 +221,9 @@ pd=g.prim(4); vd=g.acc(pd['attributes']['POSITION']).astype(float); baixo_=g.acc
 # ================= roupa
 pr=g.prim(7); a=pr['attributes']; Vc=g.acc(a['POSITION']).astype(float); Fc=g.acc(pr['indices']).reshape(-1,3).astype(int); uc=g.acc(a['TEXCOORD_0']); Dc=dens(g.acc(a['JOINTS_0']),g.acc(a['WEIGHTS_0']))
 from gola import ajusta
-from ombros import campo,cava,deltoide
+from ombros import campo,cava,deltoide,cotovelo
 Vc=Vc+campo(Vc,ate=.19)(Vc)   # o ombro da malha sobe junto com o trapézio
-Vc=deltoide(cava(ajusta(Vc,Fc,PS,NS)))   # manga e lateral mais justas: com o braço aberto a camisa larga virava asa
+Vc=cotovelo(deltoide(cava(ajusta(Vc,Fc,PS,NS))))   # manga e lateral mais justas: com o braço aberto a camisa larga virava asa
 # a camisa tinha a bainha do punho virada para dentro: duas camadas no mesmo lugar piscavam na beirada
 t_=Vc[Fc]; c_=t_.mean(1); fora_=(np.cross(t_[:,1]-t_[:,0],t_[:,2]-t_[:,0])[:,1:]*(c_[:,1:]-[1.36,.02])).sum(1); print('bainha do punho',int(((np.abs(c_[:,0])>.655)&(fora_<0)).sum()),'de',int((np.abs(c_[:,0])>.655).sum())); Fc=Fc[~((np.abs(c_[:,0])>.655)&(fora_<0))]
 pr_,ix_=solda(Vc); xs_=frente_lisa(Vc[pr_],ix_[Fc]); xs_=veste(xs_,ix_[Fc],PS,NS,FS); xs_=barra(xs_,ix_[Fc]); Vc=punho(xs_,ix_[Fc],PELE)[ix_]

@@ -37,3 +37,8 @@ def cava(V):
 def deltoide(V):
   """O músculo do ombro faz volume: a malha ia reta do pescoço ao cotovelo."""
   ax=np.abs(V[:,0]); q=V[:,1:]-[1.363,.018]; r=np.maximum(np.hypot(*q.T),1e-6); alto=np.clip((q[:,0]/r+.45)/.95,0,1); k=.0085*np.exp(-((ax-.226)/.043)**2)*alto*alto*(3-2*alto); X=V.copy(); X[:,1:]+=q/r[:,None]*k[:,None]; return X
+def smooth(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
+def cotovelo(V):
+  """O lado de fora do cotovelo é quase quadrado, com um osso de cada lado. Na base ele era achatado em diagonal, e dobrado virava um bico no contorno."""
+  V=V.copy(); ax=np.abs(V[:,0]); m=(np.abs(ax-.4308)<.10)&(V[:,1]>1.2); y,z=V[m,1]-1.3636,V[m,2]-.0197; r=np.hypot(y,z); lado,fundo=.0455,.0355
+  cheio=((np.abs(y)/np.maximum(r,1e-6)/lado)**2.4+(np.abs(z)/np.maximum(r,1e-6)/fundo)**2.4)**(-1/2.4); w=np.exp(-((ax[m]-.4308)/.048)**2)*smooth(.012,-.006,z); k=1+(np.maximum(cheio/np.maximum(r,1e-6),1)-1)*w; V[m,1]=1.3636+y*k; V[m,2]=.0197+z*k; return V

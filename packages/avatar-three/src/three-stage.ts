@@ -25,7 +25,7 @@ import {
   SteadyHands,
 } from "./collision";
 import { applyContacts, type BoneLookup, type ContactReport, type ContactSample } from "./contacts";
-import { fitFingers, keepFingersOut } from "./fingers";
+import { Fist, fitFingers, keepFingersOut } from "./fingers";
 import { MotionFlow } from "./flow";
 import { FrameKeeper, type Framing } from "./framing";
 import { JointShape, jointUniforms } from "./joints";
@@ -122,6 +122,7 @@ export class ThreeVrmStage implements AvatarStage {
   #fingers: ReturnType<typeof fitFingers> = [];
   #framing?: Framing;
   readonly #keeper = new FrameKeeper();
+  readonly #fist = new Fist();
   #time = Math.random() * 60;
   readonly #gaze = new Object3D();
   #nextGaze = 0;
@@ -336,6 +337,7 @@ export class ThreeVrmStage implements AvatarStage {
       this.#options.collisions ? this.#volumes : [],
       () => {
         keepFingersOut(bone, this.#fingers);
+        this.#fist.apply(bone, this.#fingers, dt);
         this.#body?.apply(dt);
         if (this.#framing) this.#keeper.apply(bone, this.#framing, dt);
       },

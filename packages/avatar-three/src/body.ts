@@ -57,6 +57,17 @@ const SPINE_SHARE: Array<[string, number]> = [
 /** Rapidez da resposta (rad/s): o ombro vai com o braço, o tronco chega um pouco depois. */
 const CLAVICLE_RATE = 16;
 const TRUNK_RATE = 4;
+/**
+ * Em pé, o quadril nunca para: balança uns milímetros, sai para o lado contrário do braço que
+ * sobe e, de vez em quando, o peso passa de um pé para o outro (m).
+ */
+const HIPS_SWAY = 0.0035;
+const HIPS_SHIFT = 0.006;
+const HIPS_COUNTER = 0.13;
+const HIPS_RATE = 1.7;
+/** De quanto em quanto tempo o peso troca de pé (s). */
+const SHIFT_EVERY = 5;
+const SHIFT_SPREAD = 8;
 
 /**
  * Mão que espera enquanto a outra sinaliza: sai de cima da outra, encosta na barriga e fecha
@@ -158,6 +169,11 @@ export class LivingBody {
   readonly #saved = new Map<Object3D, Quaternion>();
   readonly #yaw = new Follower(TRUNK_RATE);
   readonly #roll = new Follower(TRUNK_RATE);
+  readonly #weight = new Follower(HIPS_RATE);
+  /** Pé que leva o peso agora (-1 a 1), quando troca e onde fica o quadril em pé. */
+  #foot = 0;
+  #nextFoot = 0;
+  readonly #hips: Vector3 | undefined;
   readonly #lift = { left: new Follower(CLAVICLE_RATE), right: new Follower(CLAVICLE_RATE) };
   readonly #reach = { left: new Follower(CLAVICLE_RATE), right: new Follower(CLAVICLE_RATE) };
   readonly #loose = { left: new LooseHand(), right: new LooseHand() };
@@ -176,6 +192,7 @@ export class LivingBody {
     this.#vrm = vrm;
     this.#bone = (name) => vrm.humanoid.getNormalizedBoneNode(name as never);
     vrm.scene.updateMatrixWorld(true);
+    this.#hips = this.#bone("hips")?.position.clone();
     const length = (a: string, b: string) => {
       const p = this.#bone(a)?.getWorldPosition(new Vector3());
       const q = this.#bone(b)?.getWorldPosition(new Vector3());
@@ -384,6 +401,7 @@ export class LivingBody {
       this.#yaw.step(clamp(side * TRUNK_YAW, TRUNK_YAW_MAX), dt) +
       0.7 * DEG * drift(t, 0.41, 0.93, 0.23);
     const roll = this.#roll.step(lean * TRUNK_ROLL, dt) + 0.5 * DEG * drift(t, 0.33, 0.71, 0.19);
+    this.#stand(roll, dt);
     const turn = (name: string, x: number, y: number, z: number) => {
       this.#bone(name)?.quaternion.multiply(
         new Quaternion().setFromEuler(new Euler(x, y, z, "YXZ")),
@@ -401,6 +419,24 @@ export class LivingBody {
       0.6 * DEG * drift(t, 0.29, 0.67, 0.13) - roll * steady,
     );
     this.#vrm.scene.updateMatrixWorld(true);
+  }
+
+  /** O quadril anda pouco, mas anda: parado, o corpo parecia fincado numa base. */
+  #stand(roll: number, dt: number): void {
+    const hips = this.#bone("hips");
+    if (!hips || !this.#hips) return;
+    this.#nextFoot -= dt;
+    if (this.#nextFoot <= 0) {
+      this.#nextFoot = SHIFT_EVERY + Math.random() * SHIFT_SPREAD;
+      this.#foot = (this.#foot > 0 ? -1 : 1) * (0.5 + 0.5 * Math.random());
+    }
+    const t = this.#time;
+    const side =
+      HIPS_SHIFT * this.#weight.step(this.#foot, dt) +
+      HIPS_SWAY * drift(t, 0.47, 1.03, 0.29) +
+      HIPS_COUNTER * roll;
+    const up = -0.0012 * Math.abs(this.#weight.value) + 0.0008 * drift(t, 0.59, 1.21, 0.31);
+    hips.position.copy(this.#hips).add(new Vector3(side, up, 0).multiplyScalar(this.#scale));
   }
 
   /** Clavícula: sobe e avança com o braço. A mão volta para onde o sinal a pôs. */

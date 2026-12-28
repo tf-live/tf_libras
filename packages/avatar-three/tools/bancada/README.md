@@ -14,10 +14,10 @@ TF_DESENHO=d3d11-warp node placa.mjs placa.png    # desenho completo noutro moto
 | Medida | Versão 0.4.0, nas 41 frases do Nemer | Olhe de novo se passar de |
 |---|---|---|
 | Giro mais rápido de uma junta | metade até 655 graus/s, pior 963 | 1.150 |
-| Tranco de um quadro para o outro | metade até 131 graus/s, pior 447 | 550 |
+| Tranco de um quadro para o outro | metade até 126 graus/s, pior 447 | 550 |
 | Punho | metade até 1,9 m/s, pior 2,7 | 3,5 |
 | Arranco do punho: quanto o passo muda de um quadro para o outro | metade até 9 mm, pior 16 | 20 |
-| Arranco do cotovelo | metade até 6 mm, pior 12 | 15 |
-| Ponta do dedo no quadro (1 é a borda) | metade até 0,84, pior 0,95 | 1,00 |
+| Arranco do cotovelo | metade até 6 mm, pior 14 | 15 |
+| Ponta do dedo no quadro (1 é a borda) | metade até 0,84, pior 0,96 | 1,00 |
 
 Número bom não garante sinal bom: olhe também a folha de quadros. E nada aqui vale como teste de Libras, que se faz com pessoas surdas.

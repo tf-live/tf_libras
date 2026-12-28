@@ -34,6 +34,8 @@ import {
 export const SHUTTER = 1 / 120;
 /** Borrão mais comprido que isso (fração da altura) é salto, não movimento. */
 const LONGEST = 0.032;
+/** Quantos instantes entram na conta enquanto o obturador fica aberto. */
+const READS = 16;
 /** A imagem das velocidades é menor que a janela, e cada região tem estes pontos de lado. */
 const MOTION_SHRINK = 2;
 const TILE = 16;
@@ -150,17 +152,23 @@ vec4 shuttered( vec2 at ) {
   for ( int i = 0; i < 5; i ++ ) goes += seat[ i ].a * smoothstep( 0.1, 0.4, dot( seat[ i ].xy, v ) / speed );
   float still = 1.0 - min( 1.0, goes / 3.5 );
   vec4 sum = sharp;
-  for ( int i = 0; i < 12; i ++ ) {
-    float t = ( float( i ) + 0.5 ) / 12.0 - 0.5;
+  float all = 1.0;
+  // Cada ponto começa num instante um pouco diferente: com todos iguais, o borrão saía listrado.
+  float first = fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ) + 97.0 * seed, vec2( 0.06711056, 0.00583715 ) ) ) );
+  for ( int i = 0; i < ${READS}; i ++ ) {
+    // O obturador leva um tempinho para abrir e para fechar: a ponta do borrão some aos poucos.
+    float t = 1.2 * ( ( float( i ) + first ) / ${READS}.0 - 0.5 );
+    float open = min( 1.0, ( 0.6 - abs( t ) ) * 5.0 );
     vec2 there = at + v * t;
     vec4 other = moved( there );
     vec4 seen = texture2D( image, there );
     // Só o que anda junto com o borrão, e não está atrás deste ponto, chega até ele.
     float comes = smoothstep( 0.05, 0.6, other.a ) * smoothstep( 0.3, 0.7, dot( other.xy, v ) / speed )
       * ( 1.0 - smoothstep( 0.0, 0.05, other.z - front ) );
-    sum += mix( mix( seen, sharp, still ), seen, comes );
+    sum += open * mix( mix( seen, sharp, still ), seen, comes );
+    all += open;
   }
-  return mix( sharp, sum / 13.0, fast );
+  return mix( sharp, sum / all, fast );
 }`;
 
 /** Guarda a pose do quadro anterior e desenha para onde cada parte da imagem anda. */
