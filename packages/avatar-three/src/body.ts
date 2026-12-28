@@ -2,6 +2,7 @@ import type { VRM } from "@pixiv/three-vrm";
 import { Euler, Matrix4, type Object3D, Quaternion, Vector3 } from "three";
 import { type BodyVolume, resolveCollisions } from "./collision";
 import { type BoneLookup, type HandSide, solveArm } from "./contacts";
+import { Follower } from "./follower";
 import type { Pose } from "./sign-pack";
 
 /**
@@ -82,27 +83,6 @@ const REST_FAR = 0.16;
 const UPPER_TWIST = 0.35;
 const FOREARM_TWIST = 0.2;
 const FOREARM_MIDDLE_TWIST = 0.68;
-
-/** Valor que persegue um alvo como um corpo com massa: sai devagar e freia sem passar do ponto. */
-export class Follower {
-  value = 0;
-  #speed = 0;
-  readonly #rate: number;
-
-  constructor(rate: number) {
-    this.#rate = rate;
-  }
-
-  /** Solução exata do amortecimento crítico: não explode quando falta quadro. */
-  step(target: number, dt: number): number {
-    const decay = Math.exp(-this.#rate * dt);
-    const offset = this.value - target;
-    const t = (this.#speed + this.#rate * offset) * dt;
-    this.#speed = (this.#speed - this.#rate * t) * decay;
-    this.value = target + (offset + t) * decay;
-    return this.value;
-  }
-}
 
 /** Torção de `q` em volta de `axis` (rad, entre -π e π). */
 export function twistAngle(q: Quaternion, axis: Vector3): number {

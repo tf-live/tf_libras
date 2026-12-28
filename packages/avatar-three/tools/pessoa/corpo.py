@@ -45,9 +45,9 @@ def mapa(tab,sinal,Q,dono):
     m_=dono==f; c=DE[f]; q_=Q[m_]-c['o']; t=q_@c['d']; s_=q_@c['pe']; tab_=np.array(tab[f],float); ct=c['t'].copy()
     X=np.interp(t,ct,tab_[:,0]);Y=np.interp(t,ct,tab_[:,1]); tm=np.clip(t,0,ct[3])
     e_=(ct[3]-ct[0])*.10; dx=np.interp(tm+e_,ct,tab_[:,0])-np.interp(tm-e_,ct,tab_[:,0]);dy=np.interp(tm+e_,ct,tab_[:,1])-np.interp(tm-e_,ct,tab_[:,1]); n_=np.hypot(dx,dy);dx/=n_;dy/=n_
-    lo=np.interp(tm,c['gr'],c['lo']);hi=np.interp(tm,c['gr'],c['hi']); sn=np.clip((2*s_-lo-hi)/np.maximum(hi-lo,1e-5),-1,1); hw=np.interp(tm,ct,meia[f])*(.60 if f==1 else .84)
+    lo=np.interp(tm,c['gr'],c['lo']);hi=np.interp(tm,c['gr'],c['hi']); sr=(2*s_-lo-hi)/np.maximum(hi-lo,1e-5); sn=np.clip(sr,-1,1); hw=np.interp(tm,ct,meia[f])*(.60 if f==1 else .84)
     sg=lado_de[(sinal)]
-    u=np.stack([X-dy*sn*hw*sg,Y+dx*sn*hw*sg],1); a0,a1=(.35,.95) if f==1 else (.38,.72); w_=smooth(a0,a1,t/ct[1])[:,None]; U[m_]=U[m_]*(1-w_)+u*w_
+    u=np.stack([X-dy*sn*hw*sg,Y+dx*sn*hw*sg],1); a0,a1=(.35,.95) if f==1 else (.38,.72); w_=(smooth(a0,a1,t/ct[1])*(1-smooth(1.0,1.35,np.abs(sr))))[:,None]; U[m_]=U[m_]*(1-w_)+u*w_
   return U
 # +z (lado do polegar) fica à esquerda no dorso e à direita na palma
 sg0=np.sign(DE[3]['pe'][1]); lado_de={1:0,-1:0}
@@ -64,6 +64,10 @@ liso=np.stack([cv2.bilateralFilter(ld[...,c].astype('f4'),0,22 if c==0 else 14,1
 for x0,x1 in((0,1024),(1024,2048)):
   p_=ld[:,x0:x1]; ma,mb=np.median(p_[600:900,300:700,1]),np.median(p_[600:900,300:700,2]); p_[...,1]=np.where(p_[...,1]>ma+3,ma+3+(p_[...,1]-ma-3)*.35,p_[...,1]); p_[...,2]=np.where(p_[...,2]<mb-6,mb-6+(p_[...,2]-mb+6)*.4,p_[...,2])
   larga=cv2.GaussianBlur(p_[...,0],(0,0),38); media=cv2.GaussianBlur(p_[...,0],(0,0),7); falta=np.maximum(0,larga-9-media); p_[...,0]+=cv2.GaussianBlur(falta,(0,0),4)*.85; topo=np.median(p_[600:900,300:700,0])+26; p_[...,0]=np.where(p_[...,0]>topo,topo+(p_[...,0]-topo)*.45,p_[...,0])
+# na foto a dobra do polegar aparece de lado, funda e escura; esticada em volta do dedo ela virava um anel
+def rasa(L_,x,y,r):
+  y0,y1,x0,x1=y-2*r,y+2*r,max(x-2*r,0),x+2*r; q_=L_[y0:y1,x0:x1]; f_=cv2.morphologyEx(q_.astype('f4'),cv2.MORPH_CLOSE,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(27,27))); f_=cv2.GaussianBlur(f_,(0,0),4); Y,X=np.mgrid[y0:y1,x0:x1]; k_=.8*np.exp(-((X-x)**2+(Y-y)**2)/(2*(r*.6)**2)); L_[y0:y1,x0:x1]=q_+np.maximum(f_-q_,0)*k_
+for x_,y_ in((172,612),(1848,602)): rasa(ld[...,0],x_,y_,80)
 fo=cv2.cvtColor(np.clip(ld,0,255).astype('u1'),cv2.COLOR_LAB2BGR)
 def raster(tris,attrs,T=T):
   out=np.zeros((T,T,attrs.shape[2]),'f4'); hit=np.zeros((T,T),bool)
@@ -74,7 +78,11 @@ def raster(tris,attrs,T=T):
     l0=((by-cy)*(X-cx)+(cx-bx)*(Y-cy))/d;l1=((cy-ay)*(X-cx)+(ax-cx)*(Y-cy))/d;l2=1-l0-l1;k=(l0>=-.03)&(l1>=-.03)&(l2>=-.03);s=slice(y0,y1+1),slice(x0,x1+1)
     out[s][k]=(l0[...,None]*A[0]+l1[...,None]*A[1]+l2[...,None]*A[2])[k];hit[s]|=k
   return out,hit
-mao=np.abs(V[F][:,:,0]).min(1)>.60; at6=np.concatenate([V,N],1).astype('f4'); tx,hit=raster(UV[F[mao]]*T,at6[F[mao]])
+mao=np.abs(V[F][:,:,0]).min(1)>.60; 
+# entre os dedos a normal muda a cada ponto, e a palma clara aparecia em farrapos no dorso: a divisa usa a normal alisada
+_,s1,s2=np.unique(np.round(V,5),axis=0,return_index=True,return_inverse=True); s2=s2.ravel(); e_=s2[np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]])]; e_=np.concatenate([e_,e_[:,::-1]]); viz=sp.coo_matrix((np.ones(len(e_)),(e_[:,0],e_[:,1])),(len(s1),len(s1))).tocsr(); viz=sp.diags(1/np.maximum(np.asarray(viz.sum(1)).ravel(),1))@viz; Ns=N[s1].astype(float)
+for _ in range(3): Ns=.4*Ns+.6*(viz@Ns)
+Ns=(Ns/np.maximum(np.linalg.norm(Ns,axis=1,keepdims=True),1e-9))[s2]; at6=np.concatenate([V,N,Ns[:,1:2]],1).astype('f4'); tx,hit=raster(UV[F[mao]]*T,at6[F[mao]])
 yx=np.argwhere(hit); P=tx[hit]; q=np.stack([-np.abs(P[:,0]),P[:,2]],1)
 from scipy.spatial import cKDTree
 KD=cKDTree
@@ -82,7 +90,7 @@ RM=V[:,0]<-.69; num=np.array([int(d_[6]) if d_.startswith('finger') else 0 for d
 def bil(im,u):
   x=np.clip(u[:,0],0,im.shape[1]-1.01);y=np.clip(u[:,1],0,im.shape[0]-1.01);x0=x.astype(int);y0=y.astype(int);a=(x-x0)[:,None];b=(y-y0)[:,None]; I=im.astype('f4')
   return (I[y0,x0]*(1-a)+I[y0,x0+1]*a)*(1-b)+(I[y0+1,x0]*(1-a)+I[y0+1,x0+1]*a)*b
-cd,cp=bil(fo,mapa(dorso,1,q,dono)),bil(fo,mapa(palma,-1,q,dono)); w=smooth(-.45,.25,P[:,4])[:,None]; col=cd*w+cp*(1-w)
+cd,cp=bil(fo,mapa(dorso,1,q,dono)),bil(fo,mapa(palma,-1,q,dono)); w=smooth(-.45,.25,P[:,6])[:,None]; col=cd*w+cp*(1-w)
 # a unha do polegar não olha para cima como as outras: na foto do dorso ela aparece de lado, e rasgava. A ponta dele usa
 # a ponta do indicador da foto, virada para onde a unha do polegar olha no modelo
 def ponta_do_polegar(col,cp):
@@ -191,8 +199,10 @@ def junta(D,X,m,g1,g2,b1,b2,centro,faixa):
 COTOVELO,PUNHO=(.4308,.058),(.6841,.030)
 DV=solta_braco(DV,V); F=F[ve[F].all(1)]
 P2,N2,U2,F2,X2,D2=loop(V,F,al,UV,WD=DV); D2=junta(D2,P2,(np.abs(P2[:,0])>.64)&(np.abs(P2[:,0])<.73),ante,mao_,'lowerarm02','wrist',*PUNHO)
-# o começo da mão, que fica debaixo do punho da manga, encolhe um tico
-k_=1-.09*smooth(.694,.676,np.abs(P2[:,0]))*(np.abs(P2[:,0])>.6); P2[:,1]=1.3595+(P2[:,1]-1.3595)*k_; P2[:,2]=.0195+(P2[:,2]-.0195)*k_
+# debaixo da gola a pele afunda: na malha com poucos pontos, uma quina dela aparecia por cima do pano
+m_=(P2[:,1]>1.38)&(P2[:,1]<1.52)&(np.abs(P2[:,0])<.115); fb_=fora_da_beirada(P2[m_],q_L,o_L); P2[m_]-=N2[m_]*(smooth(.0005,.0065,fb_)*(.0060 if LEVE else .0035))[:,None]
+# o começo da mão, que fica debaixo do punho da manga, encolhe: a pele nunca fura o pano
+k_=np.abs(P2[:,0])>.59; PELE,PELE_N=P2[k_].copy(),N2[k_].copy(); k_=1-.12*smooth(.7073,.7000,np.abs(P2[:,0]))*(np.abs(P2[:,0])>.6); P2[:,1]=1.3595+(P2[:,1]-1.3595)*k_; P2[:,2]=.0195+(P2[:,2]-.0195)*k_
 # antebraço de pele dentro da manga: o punho dobrado não mostra mais a manga vazia
 for pa,na_,ua,fa in antebraco(P2,N2,U2,F2):
   k_=len(P2); da=junta(np.zeros((len(pa),len(names))),pa,np.ones(len(pa),bool),ante,mao_,'lowerarm02','wrist',*PUNHO); P2,N2,U2,F2,D2=np.vstack([P2,pa]),np.vstack([N2,na_]),np.vstack([U2,ua]),np.vstack([F2,fa+k_]),np.vstack([D2,da]); X2=[np.vstack([x_,np.zeros((len(pa),3))]) for x_ in X2]
@@ -204,10 +214,12 @@ pd=g.prim(4); vd=g.acc(pd['attributes']['POSITION']).astype(float); baixo_=g.acc
 # ================= roupa
 pr=g.prim(7); a=pr['attributes']; Vc=g.acc(a['POSITION']).astype(float); Fc=g.acc(pr['indices']).reshape(-1,3).astype(int); uc=g.acc(a['TEXCOORD_0']); Dc=dens(g.acc(a['JOINTS_0']),g.acc(a['WEIGHTS_0']))
 from gola import ajusta
-from ombros import campo
+from ombros import campo,cava,deltoide
 Vc=Vc+campo(Vc,ate=.19)(Vc)   # o ombro da malha sobe junto com o trapézio
-Vc=ajusta(Vc,Fc,PS,NS)   # manga e lateral mais justas: com o braço aberto a camisa larga virava asa
-pr_,ix_=solda(Vc); xs_=frente_lisa(Vc[pr_],ix_[Fc]); xs_=veste(xs_,ix_[Fc],PS,NS,FS); xs_=barra(xs_,ix_[Fc]); Vc=punho(xs_)[ix_]
+Vc=deltoide(cava(ajusta(Vc,Fc,PS,NS)))   # manga e lateral mais justas: com o braço aberto a camisa larga virava asa
+# a camisa tinha a bainha do punho virada para dentro: duas camadas no mesmo lugar piscavam na beirada
+t_=Vc[Fc]; c_=t_.mean(1); fora_=(np.cross(t_[:,1]-t_[:,0],t_[:,2]-t_[:,0])[:,1:]*(c_[:,1:]-[1.36,.02])).sum(1); print('bainha do punho',int(((np.abs(c_[:,0])>.655)&(fora_<0)).sum()),'de',int((np.abs(c_[:,0])>.655).sum())); Fc=Fc[~((np.abs(c_[:,0])>.655)&(fora_<0))]
+pr_,ix_=solda(Vc); xs_=frente_lisa(Vc[pr_],ix_[Fc]); xs_=veste(xs_,ix_[Fc],PS,NS,FS); xs_=barra(xs_,ix_[Fc]); Vc=punho(xs_,ix_[Fc],PELE)[ix_]
 # perto do pescoço a camisa segue os mesmos ossos da pele que está embaixo
 dd,ii=KD(VP).query(Vc,k=8); w_=1/np.maximum(dd,.004)**2; w_/=w_.sum(1,keepdims=True); Dp=(DV[ii]*w_[...,None]).sum(1); kf=(smooth(1.33,1.38,Vc[:,1])*smooth(.23,.15,np.abs(Vc[:,0])))[:,None]; Dc=solta_braco(Dc*(1-kf)+Dp*kf,Vc)
 # a lateral do tronco não segue o braço: ao baixar o braço, ela afundava e fazia um degrau
@@ -217,9 +229,6 @@ perna=np.array([n_.startswith(('upperleg','lowerleg','foot','toe')) for n_ in na
 # o punho da manga é do antebraço
 tira=Dc[:,mao_].sum(1); Dc[:,mao_]=0
 for l_ in('L','R'): q_=(Vc[:,0]>0)==(l_=='L'); Dc[q_,names.index('lowerarm02.'+l_)]+=tira[q_]
-# ... e a beirada dele é empurrada pela mão quando ela dobra
-vai=.34*smooth(.645,.689,np.abs(Vc[:,0]))   # a mesma conta de joints.ts
-for l_ in('L','R'): q_=(Vc[:,0]>0)==(l_=='L'); Dc[q_]*=(1-vai[q_])[:,None]; Dc[q_,names.index('wrist.'+l_)]+=vai[q_]
 # do quadril para baixo nunca aparece na janela
 Fc=Fc[Vc[Fc][:,:,1].min(1)>.775]; cam=(Vc[:,1]>.80)|(np.abs(Vc[:,0])>.2); P2,N2,U2,F2,_,D2=loop(Vc,Fc,[],uc,taubin=10,mask=cam,diff=10,WD=Dc); print('roupa',len(P2))
 def refina(P_,N_,U_,F_,D_,m_):
@@ -240,6 +249,10 @@ k_=smooth(.139,.120,np.abs(xs_[:,0]))*smooth(1.30,1.34,xs_[:,1]); ns_=normais(xs
 for _ in range(2 if LEVE else 1):
   c_=np.abs(P2[F2].mean(1)[:,0]); P2,N2,U2,F2,D2=refina(P2,N2,U2,F2,D2,(c_>.345)&(c_<.517)&(P2[F2].mean(1)[:,1]>1.2))
 print('roupa com cotovelo fino',len(P2),len(F2)); D2=junta(D2,P2,(np.abs(P2[:,0])>.24)&(P2[:,1]>1.2),~ante,ante,'upperarm02','lowerarm01',*COTOVELO)
+# a malha é justa no punho: dobra junto com a pele, e a boca da manga não abre
+D2=junta(D2,P2,np.abs(P2[:,0])>.60,ante,mao_,'lowerarm02','wrist',*PUNHO)
+k_=smooth(.57,.64,np.abs(P2[:,0]))
+for l_ in('L','R'): a_,b_=names.index('lowerarm01.'+l_),names.index('lowerarm02.'+l_); tira=D2[:,a_]*k_; D2[:,a_]-=tira; D2[:,b_]+=tira
 # ---- relevo do pano: onde a camisa tinha vista, botões e cinto, entram as dobras do pano vizinho
 tp,ht=raster(U2[F2]*S,np.concatenate([P2,N2],1)[F2].astype('f4'),S); qt_=tp[ht][:,:3]; nt_=tp[ht][:,3:]; dv_=dob[ht]
 def de_lado(dx,dy):
@@ -248,7 +261,9 @@ meio=smooth(.080,.050,np.abs(qt_[:,0]))*smooth(-.1,.3,nt_[:,2])*(qt_[:,1]>.95); 
 baixo_=smooth(1.09,1.03,qt_[:,1])*(np.abs(qt_[:,0])<.3); dob[ht]=dv_; dv2=de_lado(np.zeros(len(qt_)),.19+.0*qt_[:,0]); dv_=dv_*(1-baixo_)+.55*dv2*baixo_; mapa_=np.zeros((S,S),'f4'); mapa_[ht]=dv_; pes_=cv2.GaussianBlur(ht.astype('f4'),(0,0),1.6); mole=cv2.GaussianBlur(mapa_,(0,0),1.6)/np.maximum(pes_,.02); mist=np.zeros((S,S),'f4'); mist[ht]=np.maximum(meio,baixo_); dob=np.where(ht,mapa_*(1-mist)+mole*mist,cv2.erode(dob,np.ones((1,1)))); e_=estica(np.repeat((np.clip(dob,-60,60)+100)[...,None],3,2).astype('f4'),ht.astype('u1'))[...,0]-100; dob=np.where(ht,dob,e_).astype('f4')
 nc=len(P2); P2,N2,U2,F2,D2,SG=malha_da_gola(P2,N2,U2,F2,D2,PS,NS,FS,cheia[5],n=64 if LEVE else 160)
 # as dobras antigas somem antes de chegar na volta do pescoço, e não numa linha
-borda_=P2[nc:]; some=np.ones((S,S),'f4'); some[ht]=smooth(.004,.040,KD(borda_).query(qt_)[0])*smooth(.098,.128,np.maximum(np.abs(qt_[:,0]),(1.375-qt_[:,1])*2.4)); dob*=cv2.erode(some,np.ones((7,7)))
+borda_=P2[nc:]; some=np.ones((S,S),'f4'); some[ht]=smooth(.004,.040,KD(borda_).query(qt_)[0])*smooth(.098,.128,np.maximum(np.abs(qt_[:,0]),(1.375-qt_[:,1])*2.4))
+# e a costura do punho da camisa social, que na malha virava um risco claro
+some[ht]*=1-.85*smooth(.585,.622,np.abs(qt_[:,0])); dob*=cv2.erode(some,np.ones((7,7)))
 dobra_geo=cv2.GaussianBlur(np.clip(dob,-20,20),(0,0),5)
 # a gola tem canelado fino, e uma costura onde encontra a malha
 uu=(xx+.5)/S; faixa=(uu>U0-.004); sm=(uu-U0)/(U1-U0)*104; dob=np.where(faixa,np.where(sm<15.4,3.2*np.sin(2*np.pi*yy/5.7),0)*1.,dob).astype('f4'); costura_=np.where(faixa,np.exp(-((sm-COSTURA_S)/.75)**2),0)
@@ -258,12 +273,15 @@ def amassa(P_,N_,U_):
   d_*=smooth(.665,.63,ax_)*(1-smooth(1.36,1.39,P_[:,1])*smooth(.20,.15,ax_))*(U_[:,0]<U0-.004)
   _,i_=np.unique(np.round(P_,5),axis=0,return_inverse=True); i_=i_.ravel(); m_=np.bincount(i_,d_)/np.bincount(i_); return P_+N_*m_[i_][:,None]
 P2=amassa(P2,N2,U2)
+# conferência final do punho: em nenhum ponto o pano fica a menos de 2,6 mm da pele, e na beirada 2
+m_=np.abs(P2[:,0])>.655; perto_=Pele(PELE,PELE_N)
+for _ in range(4): h_,n_=perto_.altura(P2[m_]); n_[:,0]=0; n_/=np.linalg.norm(n_,axis=1,keepdims=True); P2[m_]+=n_*np.maximum(np.interp(np.abs(P2[m_,0]),[.703,.7075],[.0028,.0020])-h_,0)[:,None]
 # ---- sombra de contato: onde duas superfícies quase se tocam entra menos luz
 def pontos(m,k=5):
   t_=P2[F2[m]]; b_=[(a,b,k-a-b) for a in range(k+1) for b in range(k+1-a)]; return np.concatenate([(t_*(np.array(q)/k)[None,:,None]).sum(1) for q in b_])
 def encosta(q,sup,folga,perto,longe):
   d=np.maximum(KD(sup).query(q)[0]-folga,0); return perto*np.exp(-d/.0055)+longe*np.exp(-d/.020)
-sob=np.ones((S,S),'f4'); ax_=np.abs(qt_[:,0]); axila=np.hypot(ax_-.214,(qt_[:,1]-1.265)*1.15); sob[ht]=1-.93*np.exp(-(axila/.044)**2); sob=cv2.GaussianBlur(cv2.erode(sob,np.ones((3,3))),(0,0),1.5)*(1-.62*costura_).astype('f4')
+sob=np.ones((S,S),'f4'); ax_=np.abs(qt_[:,0]); axila=np.hypot(ax_-.207,(qt_[:,1]-1.300)*1.15); sob[ht]=1-.86*np.exp(-(axila/.046)**2); sob=cv2.GaussianBlur(cv2.erode(sob,np.ones((3,3))),(0,0),1.5)*(1-.62*costura_).astype('f4')
 cv2.imwrite('roupa_n.jpg',normal(dob*.8*forte+malha*.30,.34),[cv2.IMWRITE_JPEG_QUALITY,92])
 cor=np.clip((206+dob*1.5*(1+(forte-1)*.8)*np.where(faixa,.5,1)+grao)*sob**(1/2.2),24,252); cv2.imwrite('roupa2.jpg',np.stack([cor]*3,2).astype('u1'),[cv2.IMWRITE_JPEG_QUALITY,88])
 # na pele: junto da gola e na saída do punho

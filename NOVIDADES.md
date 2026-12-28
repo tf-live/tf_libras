@@ -8,6 +8,7 @@
 
 **Libras**
 - Condição na frente com a sobrancelha erguida, negação no rosto durante o verbo todo, e verbos como "me avise" num sinal só.
+- As duas mãos na distância certa. Um erro antigo juntava as mãos em uns 9 mil sinais, como TRABALHAR.
 - Ordem, pergunta, número e nome conferidos em 41 frases, cada regra com fonte em `docs/nemer.md`.
 
 **Janela**

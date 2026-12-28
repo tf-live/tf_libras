@@ -29,3 +29,11 @@ def campo(V,baixo=0.,n=16,ate=.19):
   def move(P):
     w=np.clip((P[:,1]-1.33)/.05,0,1)*np.clip((.215-np.abs(P[:,0]))/.02,0,1)*np.clip((1.56-P[:,1])/.04,0,1); m=w>0; o=np.zeros_like(P); o[m]=rb(P[m]*10)*w[m][:,None]; return o
   return move
+# ---- axila e deltoide da malha, em pose T: por distância do meio do corpo (m)
+ARCO=np.array([[.150,1.160,0],[.165,1.190,.034],[.178,1.209,.054],[.190,1.2245,.058],[.200,1.2361,.055],[.210,1.2506,.047],[.222,1.2658,.037],[.240,1.2761,.030],[.260,1.2912,.018],[.280,1.3045,.008],[.305,1.3100,.003],[.330,1.3162,0]])
+def cava(V):
+  """A cava sobe: com o braço no alto, a malha larga descia uns 7 cm e virava asa de morcego."""
+  ax=np.abs(V[:,0]); arco,sobe=np.interp(ax,ARCO[:,0],ARCO[:,1]),np.interp(ax,ARCO[:,0],ARCO[:,2],left=0,right=0); d=V[:,1]-arco; X=V.copy(); X[:,1]+=sobe*np.exp(-(d/np.where(d>0,.078,.14))**2); return X
+def deltoide(V):
+  """O músculo do ombro faz volume: a malha ia reta do pescoço ao cotovelo."""
+  ax=np.abs(V[:,0]); q=V[:,1:]-[1.363,.018]; r=np.maximum(np.hypot(*q.T),1e-6); alto=np.clip((q[:,0]/r+.45)/.95,0,1); k=.0085*np.exp(-((ax-.226)/.043)**2)*alto*alto*(3-2*alto); X=V.copy(); X[:,1:]+=q/r[:,None]*k[:,None]; return X

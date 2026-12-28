@@ -125,11 +125,12 @@ const JOINTS = [
   "leftIndexProximal",
   "rightIndexProximal",
 ] as const;
-/** Anda `n` quadros e devolve, de cada um, o giro das juntas, os punhos e a borda do quadro. */
+/** Anda `n` quadros e devolve, de cada um, o giro das juntas, os braços e a borda do quadro. */
 page.mede = (n: number) => {
   const { vrm, camera } = stage;
   if (!vrm) return [];
   const raw = (name: string) => vrm.humanoid.getRawBoneNode(name as never) as unknown as Object3D;
+  const where = (name: string) => raw(name).getWorldPosition(new Vector3()).toArray();
   const tips = ["Index", "Middle", "Ring", "Little", "Thumb"].flatMap((finger) =>
     ["left", "right"].map((side) => raw(`${side}${finger}Distal`)),
   );
@@ -141,9 +142,8 @@ page.mede = (n: number) => {
     }, 0);
     return {
       giro: JOINTS.map((name) => vrm.humanoid.getNormalizedBoneNode(name)?.quaternion.toArray()),
-      punho: ["left", "right"].map((side) =>
-        raw(`${side}Hand`).getWorldPosition(new Vector3()).toArray(),
-      ),
+      punho: ["left", "right"].map((side) => where(`${side}Hand`)),
+      cotovelo: ["left", "right"].map((side) => where(`${side}LowerArm`)),
       borda: edge,
     };
   });

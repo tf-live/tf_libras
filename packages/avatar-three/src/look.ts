@@ -26,7 +26,6 @@ import {
   WebGLRenderTarget,
 } from "three";
 import {
-  CUFF_BEND,
   ELBOW_BEND,
   JOINT_PARS,
   type JointUniforms,
@@ -34,7 +33,7 @@ import {
   SLEEVE_NORMAL,
   WRIST_BEND,
 } from "./joints";
-import { BROW_LINES, EYELID, HAND_SHADE, type LivingShade } from "./shade";
+import { BROW_LINES, EYE_BACK, EYELID, HAND_SHADE, type LivingShade } from "./shade";
 import { SHUTTER_READ, Shutter } from "./shutter";
 
 /** Aparência: luz de estúdio, pele, cabelo, tecido e o acabamento da imagem. */
@@ -177,8 +176,14 @@ function patchSkin(material: MeshStandardMaterial, shape: ShapeUniforms): void {
     Object.assign(shader.uniforms, shape);
     const lights = ShaderChunk.lights_physical_pars_fragment.replace(DIFFUSE, SKIN_DIFFUSE);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vBind;\n${JOINT_PARS}`)
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBind = position;")
+      .replace(
+        "#include <common>",
+        `#include <common>\nvarying vec3 vBind;\nuniform float lids;\n${JOINT_PARS}`,
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>\nvBind = position;\n${material.name === EYES ? EYE_BACK : ""}`,
+      )
       .replace("#include <skinning_vertex>", `#include <skinning_vertex>\n${WRIST_BEND}`);
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -204,8 +209,11 @@ function patchSkin(material: MeshStandardMaterial, shape: ShapeUniforms): void {
  */
 const CLOTH_LEVELS = `
   // O lado de dentro da manga, no punho, fica na sombra.
-  float inner = gl_FrontFacing ? 1.0 : mix( 1.0, 0.3, smoothstep( 0.58, 0.63, abs( vBind.x ) ) );
-  inner *= 1.0 - 0.45 * clamp( - fold / 0.0022, 0.0, 1.0 );
+  float hollow = gl_FrontFacing ? 1.0 : mix( 1.0, 0.3, smoothstep( 0.58, 0.63, abs( vBind.x ) ) );
+  float inner = hollow * ( 1.0 - 0.45 * clamp( - fold / 0.0022, 0.0, 1.0 ) );
+  // Com o braço erguido, a frente da axila vira uma dobra funda: o peito escurece até ela.
+  vec2 pit = vec2( abs( vBind.x ) - 0.166, 0.75 * ( vBind.y - 1.322 ) ) / 0.052;
+  inner *= 1.0 - 0.78 * jointFold[ vBind.x > 0.0 ? 0 : 1 ].w * exp( - dot( pit, pit ) );
   // A mão perto do peito tira a luz do pano.
   float torso = smoothstep( 0.30, 0.22, abs( vBind.x ) );
   if ( torso > 0.0 ) inner *= mix( 1.0, handShade( - vViewPosition, geometryNormal ), torso );
@@ -222,7 +230,24 @@ const CLOTH_LEVELS = `
   #ifdef USE_SHEEN
     sheenSpecularDirect *= open;
     sheenSpecularIndirect *= open;
-  #endif`;
+  #endif
+  // Na foto o pano preto vai de 16 a 45, sem brilho de cetim e sem preto puro: o corpo e o chão
+  // devolvem luz até para a axila, que com o braço erguido virava um buraco.
+  vec3 lit = 0.87 * ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse
+    + reflectedLight.directSpecular + reflectedLight.indirectSpecular );
+  #ifdef USE_SHEEN
+    lit += 0.87 * ( sheenSpecularDirect + sheenSpecularIndirect );
+    sheenSpecularDirect = sheenSpecularIndirect = vec3( 0.0 );
+  #endif
+  vec3 dye = max( diffuse, vec3( 1e-3 ) );
+  float strong = max( dye.r, max( dye.g, dye.b ) );
+  float peak = max( lit.r, max( lit.g, lit.b ) );
+  float limit = 0.05 + 1.1 * strong;
+  float held = peak / pow( 1.0 + pow( peak / limit, 4.0 ), 0.25 );
+  float least = max( 0.028, 0.17 * strong );
+  vec3 returned = least * hollow * exp( - held / least ) * dye / strong;
+  reflectedLight.indirectDiffuse = lit * held / max( peak, 1e-4 ) + returned;
+  reflectedLight.directDiffuse = reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3( 0.0 );`;
 
 function patchCloth(material: MeshStandardMaterial, shape: ShapeUniforms): void {
   material.onBeforeCompile = (shader) => {
@@ -238,7 +263,7 @@ function patchCloth(material: MeshStandardMaterial, shape: ShapeUniforms): void 
       )
       .replace(
         "#include <skinning_vertex>",
-        `#include <skinning_vertex>\n${ELBOW_BEND}${CUFF_BEND}`,
+        `#include <skinning_vertex>\n${ELBOW_BEND}${WRIST_BEND}`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -278,6 +303,10 @@ function patchMouth(material: MeshStandardMaterial): void {
 /** Volume no modo leve: quanto a luz varia em cada material (a foto do rosto já tem a dela). */
 const LIGHT_DEPTH: Readonly<Record<string, number>> = { [SKIN]: 0.22, [CLOTHES]: 0.95 };
 
+/** No modo completo o pano escuro sai mais escuro que a cor pedida, como na foto. Aqui também. */
+const DARK_CLOTH = `
+  diffuseColor.rgb *= mix( 0.52, 1.0, smoothstep( 0.03, 0.2, max( diffuse.r, max( diffuse.g, diffuse.b ) ) ) );`;
+
 /** Só a cor, a textura e uma luz única por vértice, que quase não pesa no processador. */
 function flat(material: Material, joints: ShapeUniforms): Material {
   const from = material as MeshStandardMaterial;
@@ -291,9 +320,18 @@ function flat(material: Material, joints: ShapeUniforms): Material {
   });
   plain.name = from.name;
   if (MOUTH.has(from.name)) plain.color = from.color.clone().multiplyScalar(0.45);
+  if (from.name === EYES) {
+    plain.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, joints);
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nuniform float lids;")
+        .replace("#include <begin_vertex>", `#include <begin_vertex>\n${EYE_BACK}`);
+    };
+    plain.customProgramCacheKey = () => "tf-leve-olho";
+  }
   const depth = LIGHT_DEPTH[from.name] ?? 0;
   if (depth > 0) {
-    const joint = from.name === CLOTHES ? ELBOW_BEND + CUFF_BEND : WRIST_BEND;
+    const joint = from.name === CLOTHES ? ELBOW_BEND + WRIST_BEND : WRIST_BEND;
     plain.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, joints);
       shader.vertexShader = shader.vertexShader
@@ -314,7 +352,7 @@ function flat(material: Material, joints: ShapeUniforms): Material {
         .replace("#include <common>", "#include <common>\nvarying float vShade;")
         .replace(
           "#include <map_fragment>",
-          "#include <map_fragment>\n  diffuseColor.rgb *= vShade;",
+          `#include <map_fragment>\n  diffuseColor.rgb *= vShade;\n${from.name === CLOTHES ? DARK_CLOTH : ""}`,
         );
     };
     plain.customProgramCacheKey = () => `tf-leve-${depth}`;
@@ -345,9 +383,9 @@ export function dressMesh(mesh: Mesh, light: boolean, shape: ShapeUniforms): boo
 
 /**
  * Cor da roupa. A textura do tecido é clara e neutra: a cor entra por cima, e a mesma
- * roupa serve de preta, azul ou cinza. Sem luz, tecido escuro viraria uma mancha.
+ * roupa serve de preta, azul ou cinza.
  */
-export function dyeClothes(root: Object3D, color: string, light: boolean): void {
+export function dyeClothes(root: Object3D, color: string): void {
   root.traverse((object) => {
     const mesh = object as Mesh;
     if (!mesh.isMesh) return;
@@ -356,7 +394,6 @@ export function dyeClothes(root: Object3D, color: string, light: boolean): void 
       const target = (material as MeshStandardMaterial).color;
       // O tecido da textura é claro (0,61 da luz): compensa para sair a cor pedida.
       target.set(color);
-      if (light) target.lerp(new Color(0.2, 0.2, 0.2), 0.12);
       target.multiplyScalar(1 / FABRIC);
     }
   });
@@ -437,6 +474,7 @@ export class Finish {
   readonly #shutter?: Shutter;
   #target?: WebGLRenderTarget;
   #copy?: FramebufferTexture;
+  #grain = 0;
   #notice = "";
   #label?: Mesh;
   #width = 1;
@@ -597,7 +635,9 @@ export class Finish {
       renderer.render(scene, camera);
       const moving = this.#shutter?.measure(scene, camera, dt) === true;
       this.#material.uniforms.shutterOn = { value: moving ? 1 : 0 };
-      this.#material.uniforms.seed = { value: Math.random() * 97 };
+      // Um grão diferente a cada quadro.
+      this.#grain = (this.#grain + 61.8034) % 97;
+      this.#material.uniforms.seed = { value: this.#grain };
       renderer.setRenderTarget(null);
       renderer.toneMapping = NeutralToneMapping;
       renderer.render(this.#screen, this.#camera);

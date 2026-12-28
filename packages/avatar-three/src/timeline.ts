@@ -561,11 +561,22 @@ export function buildTimeline(
     }
   });
   const mouth = o.mouthing
-    ? segments.flatMap((seg) => {
+    ? segments.flatMap((seg, i) => {
         if (seg.unit.kind === "placeholder") return [];
+        // Palavra soletrada: a boca diz a palavra inteira, devagar, enquanto a mão soletra.
+        const spelled = (other: Segment | undefined) =>
+          seg.unit.kind === "letter" &&
+          !/\d/.test(seg.unit.label) &&
+          other?.unit.kind === "letter" &&
+          other.unit.word === seg.unit.word;
+        if (spelled(segments[i - 1])) return [];
+        let last = i;
+        while (spelled(segments[last + 1])) last++;
+        const label = segments.slice(i, last + 1).reduce((word, s) => word + s.unit.label, "");
         // A palavra começa quando a mão está chegando, como na fala de quem interpreta.
         const start = seg.start + 0.55 * seg.blend;
-        return mouthCues(seg.unit.label, start, seg.strokeEndAt + 0.08 - start);
+        const end = (segments[last] ?? seg).strokeEndAt + 0.08;
+        return mouthCues(label, start, end - start, last > i);
       })
     : [];
   return { segments, expressions, head, hand, mouth, duration: time };

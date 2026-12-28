@@ -11,7 +11,8 @@ Voz em português para Libras, ao vivo, com uma pessoa virtual realista. Roda no
 | Parte | Onde fica |
 |---|---|
 | Tradutor com contexto | `packages/gloss-rules` (`normalize`, `senses`, `agreement`, `tf-lexicon`) |
-| Pessoa: imagem, corpo e ritmo | `packages/avatar-three` (`look`, `body`, `tempo`, `collision`) |
+| Pessoa: imagem | `packages/avatar-three` (`look`, `shade`, `shutter`, `joints`) |
+| Pessoa: corpo, rosto e ritmo | `packages/avatar-three` (`body`, `flow`, `tempo`, `mouthing`, `collision`) |
 | Servidor, OMT e autoteste | `services/stt-server/src/autolibras_stt` (`tf.py`, `omt.py`, `navegador.py`) |
 | Painel, janela e teste com surdos | `apps/web` (`painel`, `janela`, `avaliacao`) |
 | Frases de prova | `prova` |
@@ -22,6 +23,6 @@ Voz em português para Libras, ao vivo, com uma pessoa virtual realista. Roda no
 - [Fazer outra pessoa](packages/avatar-three/tools/pessoa/README.md) e [medir o movimento](packages/avatar-three/tools/bancada/README.md).
 - [Teste com pessoas surdas](docs/avaliacao/protocolo.md).
 
-A cada envio, o GitHub compila o instalador num Windows, instala, e roda `TF Libras.exe --autoteste`, que confere voz, desenho e vídeo recebido por OMT. Só publica se passar. Para lançar uma versão, mude o arquivo `VERSAO`.
+A cada envio, o GitHub compila o instalador num Windows, instala, e roda `TF Libras.exe --autoteste`, que confere voz, desenho e vídeo recebido por OMT. Só publica se passar. O roteiro **Placa** (Actions, à mão) desenha a pessoa completa no Direct3D 11. Para lançar uma versão, mude o arquivo `VERSAO`.
 
 Situação da tradução: **rascunho**, sem validação de pessoas surdas. É apoio, não substitui intérprete de Libras. Créditos e licenças: `instalador/LICENCAS.txt` e `licencas`. Baseado no [AutoLibras Tradutor](docs/AUTOLIBRAS.md) (MIT).

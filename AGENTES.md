@@ -8,8 +8,8 @@ Beleza não compra sentido: se um ajuste de imagem muda dedo, palma ou expressã
 
 | Agente | Cuida de | Onde isso fica |
 |---|---|---|
-| **Nemer** | Tradução, gramática, rosto, janela de Libras, origem dos sinais | `packages/gloss-rules`, `mood.ts` e `timeline.ts`, `prova/nemer.txt`, [docs/nemer.md](docs/nemer.md) |
-| **VanGogh** | Pessoa, roupa, luz, corpo vivo, ritmo do movimento | `packages/avatar-three` (`look.ts`, `body.ts`, `tempo.ts`, `collision.ts`), `tools/pessoa`, `tools/bancada` |
+| **Nemer** | Tradução, gramática, rosto, janela de Libras, origem dos sinais | `packages/gloss-rules`, `mood.ts`, `mouthing.ts` e `timeline.ts`, `prova/nemer.txt`, [docs/nemer.md](docs/nemer.md) |
+| **VanGogh** | Pessoa, roupa, luz, corpo vivo, ritmo do movimento | `packages/avatar-three` (`look.ts`, `shade.ts`, `shutter.ts`, `joints.ts`, `body.ts`, `flow.ts`, `tempo.ts`, `contacts.ts`, `collision.ts`, `fingers.ts`, `framing.ts`), `tools/pessoa`, `tools/bancada` |
 | **VanHalen** | Áudio que entra, vMix, rede, operação no evento | `services/stt-server` (`omt.py`, `tf.py`), `apps/web` (`painel`, `janela`) |
 | **Doutor Bugiganga** | Exame do vídeo pronto, sem saber o que se suspeita | Relatório abaixo |
 

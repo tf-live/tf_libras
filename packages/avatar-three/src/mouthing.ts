@@ -36,10 +36,13 @@ const DIGITS = ["ZERO", "UM", "DOIS", "TRÊS", "QUATRO", "CINCO", "SEIS", "SETE"
 /** Duração de uma vogal na fala sem voz (s): a normal, e a menor que ainda se vê. */
 const VOWEL_SECONDS = 0.14;
 const SHORTEST = 0.085;
+/** Na palavra soletrada a boca acompanha a mão, bem mais devagar (s). */
+const SPELLED_SECONDS = 0.42;
 /** Uma forma entra antes de a outra sair (s). */
 const OVERLAP = 0.05;
-/** Palavra comprida sai reduzida, como fazem os sinalizadores. */
+/** Palavra comprida sai reduzida, como fazem os sinalizadores; soletrada, sai quase inteira. */
 const MOST_VOWELS = 5;
+const MOST_SPELLED = 9;
 
 /** Palavra que a boca forma num rótulo do pacote: sem o sentido (`&`) nem as marcas de pessoa. */
 export function mouthWord(label: string): string {
@@ -52,7 +55,7 @@ export function mouthWord(label: string): string {
 }
 
 /** Formas da boca de uma palavra em português, na ordem. */
-export function mouthPhones(word: string): Phone[] {
+export function mouthPhones(word: string, mostVowels = MOST_VOWELS): Phone[] {
   const text = word
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -80,7 +83,7 @@ export function mouthPhones(word: string): Phone[] {
   const last = phones.reduce(
     (state, phone, i) => {
       const vowels = state.vowels + (phone.length === 1 ? 1 : 0);
-      return vowels <= MOST_VOWELS ? { vowels, end: i + 1 } : { vowels, end: state.end };
+      return vowels <= mostVowels ? { vowels, end: i + 1 } : { vowels, end: state.end };
     },
     { vowels: 0, end: 0 },
   );
@@ -88,11 +91,11 @@ export function mouthPhones(word: string): Phone[] {
 }
 
 /** Encaixa as formas da palavra num sinal que começa em `start` e tem `room` segundos. */
-export function mouthCues(label: string, start: number, room: number): MouthCue[] {
-  let phones = mouthPhones(mouthWord(label));
+export function mouthCues(label: string, start: number, room: number, spelled = false): MouthCue[] {
+  let phones = mouthPhones(mouthWord(label), spelled ? MOST_SPELLED : MOST_VOWELS);
   const total = () => phones.reduce((sum, phone) => sum + phone.length, 0);
   while (phones.length > 1 && total() * SHORTEST > room) phones = phones.slice(0, -1);
-  const unit = Math.min(VOWEL_SECONDS, room / Math.max(total(), 1e-6));
+  const unit = Math.min(spelled ? SPELLED_SECONDS : VOWEL_SECONDS, room / Math.max(total(), 1e-6));
   const cues: MouthCue[] = [];
   let at = start;
   for (const { shape, weight, length } of phones) {

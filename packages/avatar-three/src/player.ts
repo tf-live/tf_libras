@@ -17,20 +17,57 @@ export function smoothstep(u: number): number {
   return x * x * (3 - 2 * x);
 }
 
-/** Interpola duas poses osso a osso com slerp; ossos ausentes contam como repouso. */
-export function blendPoses(a: Pose, b: Pose, weight: number, out: Pose): Pose {
-  const identity = IDENTITY;
+/** Por onde cada osso vai numa transição: escolhido no começo dela, não muda no meio. */
+export type BlendPath = Map<string, { from: Quaternion; to: Quaternion }>;
+
+/** Virada (cosseno da metade do ângulo) a partir da qual o caminho mais curto não basta. */
+const FAR_TURN = 0.34;
+const FAR_PALM = 0.64;
+
+/**
+ * O caminho mais curto serve quase sempre. Numa virada perto de meia volta, porém, ele pode
+ * passar pelo avesso da junta: a palma que vai de um lado para o outro passa pela posição
+ * neutra, e não por trás do antebraço.
+ */
+function pathOf(bone: string, a: Quaternion, b: Quaternion) {
+  const dot = a.dot(b);
+  const near = Math.abs(dot) > (bone.endsWith("Hand") ? FAR_PALM : FAR_TURN);
+  const same = near ? dot >= 0 : a.w * b.w >= 0;
+  const to = b.clone();
+  if (!same) to.set(-b.x, -b.y, -b.z, -b.w);
+  return { from: a.clone(), to };
+}
+
+/** Interpola duas poses osso a osso; ossos ausentes contam como repouso. */
+export function blendPoses(
+  a: Pose,
+  b: Pose,
+  weight: number,
+  out: Pose,
+  path: BlendPath = new Map(),
+): Pose {
   const bones = new Set([...a.keys(), ...b.keys()]);
   for (const bone of bones) {
-    const qa = a.get(bone) ?? identity;
-    const qb = b.get(bone) ?? identity;
-    let q = out.get(bone);
-    if (!q) {
-      q = new Quaternion();
-      out.set(bone, q);
+    const qa = a.get(bone) ?? IDENTITY;
+    const qb = b.get(bone) ?? IDENTITY;
+    let way = path.get(bone);
+    if (!way) {
+      way = pathOf(bone, qa, qb);
+      path.set(bone, way);
     }
-    // `slerpQuaternions` escolhe o caminho mais curto (corrige o sinal do quaternion).
-    q.slerpQuaternions(qa, qb, weight);
+    const [sa, sb] = [qa.dot(way.from) < 0 ? -1 : 1, qb.dot(way.to) < 0 ? -1 : 1];
+    const cos = Math.min(1, Math.max(-1, sa * sb * qa.dot(qb)));
+    const angle = Math.acos(cos);
+    const sin = Math.sin(angle);
+    // Quase no mesmo lugar, a conta direta basta.
+    const [ka, kb] =
+      sin < 1e-3
+        ? [1 - weight, weight]
+        : [Math.sin((1 - weight) * angle) / sin, Math.sin(weight * angle) / sin];
+    const [u, v] = [sa * ka, sb * kb];
+    (out.get(bone) ?? newBone(out, bone))
+      .set(u * qa.x + v * qb.x, u * qa.y + v * qb.y, u * qa.z + v * qb.z, u * qa.w + v * qb.w)
+      .normalize();
   }
   return out;
 }
@@ -128,6 +165,9 @@ export class TimelinePlayer {
   readonly #held: readonly ContactSample[];
   readonly #a: Pose = new Map();
   readonly #b: Pose = new Map();
+  /** Transição em andamento (posição do trecho) e o caminho de cada osso nela. */
+  #blending = -1;
+  readonly #path: BlendPath = new Map();
 
   constructor(
     timeline: Timeline,
@@ -214,7 +254,9 @@ export class TimelinePlayer {
         if (!prev) contacts.push(...fade(this.#held, 1 - u));
         const arriving = -glide(segment.blend - into, segment.arrive);
         const b = this.#sampleSegment(segment, arriving, this.#b, contacts, face, u);
-        blendPoses(a, b, u, out);
+        if (this.#blending !== index) this.#path.clear();
+        this.#blending = index;
+        blendPoses(a, b, u, out, this.#path);
       } else {
         const local = into - segment.blend;
         const length = playLength(segment);

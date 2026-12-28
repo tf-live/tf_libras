@@ -1,5 +1,5 @@
 import type { VRM } from "@pixiv/three-vrm";
-import { type Mesh, type Object3D, Quaternion, Vector3, Vector4 } from "three";
+import { MathUtils, type Mesh, type Object3D, Quaternion, Vector3, Vector4 } from "three";
 
 /**
  * Cotovelo e punho do modelo do programa.
@@ -19,6 +19,9 @@ const WRIST_HINGE = 0.03;
 /** O pano começa a franzir com o cotovelo nesta dobra e está todo franzido nesta outra (rad). */
 const FOLD_START = 0.5;
 const FOLD_FULL = 1.9;
+/** O mesmo para a ponta do cotovelo, que só aparece com o braço bem dobrado (rad). */
+const POINT_START = 1.1;
+const POINT_FULL = 2.3;
 
 const SIDES = ["left", "right"] as const;
 
@@ -32,7 +35,7 @@ export interface JointUniforms {
   jointHinge: { value: Vector3[] };
   /** Para onde aponta o lado de fora da dobra. */
   jointTip: { value: Vector3[] };
-  /** Cosseno da dobra e quanto o pano está franzido (0 a 1). */
+  /** Cosseno da dobra, pano franzido, ponta fina e, no cotovelo, braço erguido (0 a 1). */
   jointFold: { value: Vector4[] };
   /** Lado de dentro do cotovelo na seção (y, z) do braço e na do antebraço, em pose T. */
   elbowCrook: { value: Vector4[] };
@@ -63,10 +66,10 @@ uniform vec4 jointFold[ 4 ];
  * Logo depois da malha dobrada pelos ossos. A mistura encurta a distância até a junta; na
  * parte de fora da dobra ela volta ao que era, e o contorno fica redondo.
  */
-const bend = (from: number, to: number, first: number, share = 1) => `
-if ( abs( position.x ) > ${glsl(from)} && abs( position.x ) < ${glsl(share < 1 ? 1 : to)} ) {
+const bend = (from: number, to: number, first: number) => `
+if ( abs( position.x ) > ${glsl(from)} && abs( position.x ) < ${glsl(to)} ) {
   int joint = ${first} + ( position.x > 0.0 ? 0 : 1 );
-  float after = ${glsl(share)} * smoothstep( ${glsl(from)}, ${glsl(to)}, abs( position.x ) );
+  float after = smoothstep( ${glsl(from)}, ${glsl(to)}, abs( position.x ) );
   float kept = sqrt( max( 1.0 - 2.0 * after * ( 1.0 - after ) * ( 1.0 - jointFold[ joint ].x ), 0.07 ) );
   vec3 away = transformed - jointAt[ joint ];
   vec3 along = jointHinge[ joint ] * dot( away, jointHinge[ joint ] );
@@ -75,10 +78,25 @@ if ( abs( position.x ) > ${glsl(from)} && abs( position.x ) < ${glsl(share < 1 ?
   transformed = jointAt[ joint ] + along + across * mix( 1.0, 1.0 / kept, outside );
 }
 `;
-export const ELBOW_BEND = bend(ELBOW.x - ELBOW_HINGE, ELBOW.x + ELBOW_HINGE, 0);
+/**
+ * Dobrado, o cotovelo afina até a ponta do osso. Sem isto a manga, que é um tubo, terminava
+ * num toco redondo da largura do braço.
+ */
+const ELBOW_POINT = `
+{
+  int joint = position.x > 0.0 ? 0 : 1;
+  float beside = ( abs( position.x ) - ${glsl(ELBOW.x)} ) / 0.062;
+  float sharp = jointFold[ joint ].z * exp( - beside * beside );
+  if ( sharp > 0.01 ) {
+    vec3 away = transformed - jointAt[ joint ];
+    float down = dot( away, jointTip[ joint ] ) / max( length( away ), 0.001 );
+    transformed -= jointHinge[ joint ] * dot( away, jointHinge[ joint ] ) * 0.38 * sharp * smoothstep( -0.25, 0.7, down );
+    transformed += jointTip[ joint ] * 0.004 * sharp * smoothstep( 0.6, 1.0, down );
+  }
+}
+`;
+export const ELBOW_BEND = bend(ELBOW.x - ELBOW_HINGE, ELBOW.x + ELBOW_HINGE, 0) + ELBOW_POINT;
 export const WRIST_BEND = bend(WRIST_X - WRIST_HINGE, WRIST_X + WRIST_HINGE, 2);
-/** A beirada da manga vai um terço do caminho com a mão. */
-export const CUFF_BEND = bend(0.645, 0.689, 2, 0.34);
 
 /**
  * Altura do franzido (m) num ponto da manga em pose T: quatro dobras que saem do lado de
@@ -197,9 +215,14 @@ export class JointShape {
   #joint(index: number, at: Vector3, before: Vector3, after: Vector3): number {
     const { jointAt, jointHinge, jointTip, jointFold } = this.#uniforms;
     const angle = before.angleTo(after);
-    const t = Math.min(1, Math.max(0, (angle - FOLD_START) / (FOLD_FULL - FOLD_START)));
     jointAt.value[index]?.copy(at);
-    jointFold.value[index]?.set(Math.cos(angle), t * t * (3 - 2 * t), 0, 0);
+    jointFold.value[index]?.set(
+      Math.cos(angle),
+      MathUtils.smoothstep(angle, FOLD_START, FOLD_FULL),
+      MathUtils.smoothstep(angle, POINT_START, POINT_FULL),
+      // De braço solto para o lado do corpo (0) a acima do ombro (1).
+      MathUtils.smoothstep(before.y, -0.8, -0.2),
+    );
     // Com o braço reto não há lado de fora: vale o do quadro anterior.
     if (angle > 0.05) {
       jointHinge.value[index]?.crossVectors(before, after).normalize();

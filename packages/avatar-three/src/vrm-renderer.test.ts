@@ -203,6 +203,39 @@ describe("TimelinePlayer", () => {
   });
 });
 
+describe("blendPoses com a palma virando quase meia volta", () => {
+  // Giro em volta do braço: do avesso para a frente, como de um "5" para um "4".
+  const palm = (degrees: number) =>
+    new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), (degrees * Math.PI) / 180);
+  const turn = (q: Quaternion | undefined) =>
+    (2 * Math.atan2(q?.x ?? 0, q?.w ?? 1) * 180) / Math.PI;
+
+  it("passa pela posição neutra, e não por trás do antebraço", () => {
+    const a: Pose = new Map([["rightHand", palm(-95)]]);
+    const b: Pose = new Map([["rightHand", palm(88)]]);
+    expect(turn(blendPoses(a, b, 0.5, new Map()).get("rightHand"))).toBeCloseTo(-3.5, 3);
+  });
+
+  it("não troca de lado no meio, mesmo que os dois sinais ainda se mexam", () => {
+    const path = new Map();
+    const seen = Array.from({ length: 21 }, (_, i) => {
+      const [u, a, b] = [i / 20, palm(-92 + 0.4 * i), palm(91 - 0.4 * i)];
+      // O mesmo giro pode chegar com o sinal trocado.
+      if (i % 3 === 0) b.set(-b.x, -b.y, -b.z, -b.w);
+      const pose = blendPoses(
+        new Map([["rightHand", a]]),
+        new Map([["rightHand", b]]),
+        u,
+        new Map(),
+        path,
+      );
+      return turn(pose.get("rightHand"));
+    });
+    const steps = seen.slice(1).map((v, i) => Math.abs(v - (seen[i] as number)));
+    expect(Math.max(...steps)).toBeLessThan(15);
+  });
+});
+
 describe("SignPack", () => {
   it("carrega o manifest, baixa cada clipe uma vez só e informa os sinais", async () => {
     const requests: string[] = [];

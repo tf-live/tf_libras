@@ -32,6 +32,7 @@ Caderno do Nemer para o TF Libras. Situação: **RASCUNHO**. Nenhuma pessoa surd
 | Passagem de 0,12 a 0,34 segundo entre sinais e 0,22 de pausa entre frases | HIPÓTESE. A referência é de outra língua de sinais, a americana, e pede de 0,25 a 0,5 | 4 |
 | Perto de 1 segundo por sinal, e até 1,7 vez mais depressa quando a fala não para | HIPÓTESE | |
 | Vaivém repetido na gravação (três, quatro vezes) fica em duas idas e voltas | PRÁTICA, a conferir: a gravação é de dicionário, mais lenta que a conversa | |
+| As duas mãos na distância gravada, com a mão aberta ou fechada | Engenharia: a conta original media a mão fechada e juntava as mãos. Atingia uns 9 mil dos 17 mil sinais em que uma mão chega perto da outra. Consertado em 28/12/2026 | |
 | A palavra FALA usa o sinal FALAR | Engenharia: a gravação de FALA dura 22 segundos e travaria a fila | |
 | Números de 1 a 4 com a palma para a frente | VARIAÇÃO: em Libras, contar e numerar têm formas diferentes, e não achei fonte que diga qual é qual | |
 
@@ -39,7 +40,7 @@ Caderno do Nemer para o TF Libras. Situação: **RASCUNHO**. Nenhuma pessoa surd
 
 | O que o programa faz | Etiqueta | Fonte |
 |---|---|---|
-| Da cintura para cima, sem cortar mão nem cotovelo no sinal mais aberto | FATO | 7 |
+| Da cintura para cima, sem cortar mão nem cotovelo no sinal mais aberto. Quando a mão passaria da borda ou do aviso, o punho vem uns centímetros para dentro | FATO; o jeito de encolher é nosso | 7 |
 | Fundo liso azul-claro e roupa de uma cor, escura para pele clara | FATO | 7 |
 | Obturador de 1/120 segundo: a mão rápida borra um pouco, como em câmera, e o dedo sai nítido quando o sinal se forma | PRÁTICA: quem filma Libras usa obturador rápido. A medida é HIPÓTESE | |
 | Pelo menos metade da altura da tela: 640 × 540 em Full HD | FATO | 7 |

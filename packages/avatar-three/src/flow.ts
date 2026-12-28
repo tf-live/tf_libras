@@ -1,4 +1,4 @@
-import { Quaternion } from "three";
+import { Quaternion, Vector3 } from "three";
 import type { ContactSample } from "./contacts";
 import type { Pose } from "./sign-pack";
 
@@ -22,6 +22,8 @@ export const FLOW_DELAY = 0.16;
 const ARM = { reach: 0.16, curved: true };
 const FINGER = { reach: 0.1, curved: true };
 const TRUNK = { reach: 0.16, curved: false };
+/** O toque entra e sai aos poucos: de um quadro para o outro, ele puxava a mão uns 3 cm. */
+const TOUCH = { reach: 0.1, curved: false };
 type Window = typeof ARM;
 
 const FINGERS = /(Thumb|Index|Middle|Ring|Little)/;
@@ -59,6 +61,27 @@ export function flowWeights(offsets: readonly number[], { reach, curved }: Windo
     const x = (offsets[i] ?? 0) / reach;
     return w * ((a ?? 0) + (b ?? 0) * x + (c ?? 0) * x * x);
   });
+}
+
+/** Os toques de vários instantes viram um só de cada tipo, com o peso e o lugar médios. */
+function blendContacts(moments: readonly Moment[], weights: readonly number[]): ContactSample[] {
+  const kinds = new Map<string, ContactSample>();
+  moments.forEach(({ contacts }, i) => {
+    const share = weights[i] ?? 0;
+    if (share <= 0) return;
+    for (const contact of contacts) {
+      const { side, anchor, point, other, offset } = contact;
+      const kind = `${side} ${anchor} ${point} ${other ?? ""}`;
+      const weight = share * contact.weight;
+      const sum = kinds.get(kind) ?? { ...contact, offset: new Vector3(), weight: 0 };
+      sum.offset.addScaledVector(offset, weight);
+      sum.weight += weight;
+      kinds.set(kind, sum);
+    }
+  });
+  const kept = [...kinds.values()].filter((contact) => contact.weight > 1e-3);
+  for (const contact of kept) contact.offset.divideScalar(contact.weight);
+  return kept;
 }
 
 export interface FlowFrame {
@@ -112,8 +135,15 @@ export class MotionFlow {
     // Sem quadros bastantes (começo, ou computador lento), mostra o que foi pedido.
     if (!this.#smooth || window.length < MIN_FRAMES) return moments.at(-1) as Moment;
 
+    const touches = blendContacts(
+      moments,
+      flowWeights(
+        moments.map((m) => m.time - at),
+        TOUCH,
+      ),
+    );
     // Uma mão encostada na outra anda junto com ela.
-    const together = center.contacts.reduce(
+    const together = touches.reduce(
       (most, c) => (c.anchor === "hand" ? Math.max(most, c.weight) : most),
       0,
     );
@@ -130,6 +160,7 @@ export class MotionFlow {
       return made;
     };
     for (const name of this.#out.keys()) if (!center.pose.has(name)) this.#out.delete(name);
+    const middleAt = moments.indexOf(center);
     for (const [name, middle] of center.pose) {
       const late = name.startsWith(this.#support) ? lag : 0;
       const side = late > 0 ? "s" : "m";
@@ -140,16 +171,23 @@ export class MotionFlow {
           : weights("t", TRUNK, 0);
       const sum = this.#out.get(name) ?? new Quaternion();
       sum.set(0, 0, 0, 0);
-      moments.forEach((m, i) => {
-        const w = curve[i] ?? 0;
-        const q = m.pose.get(name);
-        if (w === 0 || !q) return;
-        const k = q.dot(middle) < 0 ? -w : w;
-        sum.set(sum.x + k * q.x, sum.y + k * q.y, sum.z + k * q.z, sum.w + k * q.w);
-      });
+      // Do meio para as pontas, cada quadro comparado com o vizinho: numa virada de meia volta,
+      // comparar com o meio trocaria o sentido do giro.
+      for (const step of [1, -1]) {
+        let last = middle;
+        let side = 1;
+        for (let i = step > 0 ? middleAt : middleAt - 1; i >= 0 && i < moments.length; i += step) {
+          const q = moments[i]?.pose.get(name);
+          if (!q) continue;
+          if (q.dot(last) < 0) side = -side;
+          last = q;
+          const k = side * (curve[i] ?? 0);
+          sum.set(sum.x + k * q.x, sum.y + k * q.y, sum.z + k * q.z, sum.w + k * q.w);
+        }
+      }
       if (sum.lengthSq() < 1e-6) sum.copy(middle);
       this.#out.set(name, sum.normalize());
     }
-    return { pose: this.#out, expressions: center.expressions, contacts: center.contacts };
+    return { pose: this.#out, expressions: center.expressions, contacts: touches };
   }
 }

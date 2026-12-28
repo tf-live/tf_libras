@@ -1,5 +1,6 @@
 import { type VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import {
+  MathUtils,
   type Mesh,
   NeutralToneMapping,
   Object3D,
@@ -24,7 +25,9 @@ import {
   SteadyHands,
 } from "./collision";
 import { applyContacts, type BoneLookup, type ContactReport, type ContactSample } from "./contacts";
+import { fitFingers, keepFingersOut } from "./fingers";
 import { MotionFlow } from "./flow";
+import { FrameKeeper, type Framing } from "./framing";
 import { JointShape, jointUniforms } from "./joints";
 import { addStudioLights, dressMesh, dyeClothes, Finish } from "./look";
 import { HandShade, livingShade } from "./shade";
@@ -68,7 +71,8 @@ export interface ThreeVrmStageOptions {
 const FRAME_ABOVE_HEAD = 0.277;
 const FRAME_ABOVE_HIPS = -0.008;
 const FRAME_WIDTH = 1.1;
-/** Com aviso na base, a imagem ganha este espaço embaixo: ele nunca fica sobre as mãos (m). */
+/** Espaço embaixo da mão que descansa; com aviso na base, maior: ele nunca fica sobre as mãos (m). */
+const FRAME_BELOW = 0.036;
 const FRAME_NOTICE = 0.065;
 /** Lente de 85 mm em quadro cheio: perto demais, o rosto e as mãos deformam. */
 const FIELD_OF_VIEW = 16;
@@ -84,7 +88,13 @@ const BLINK_MIN = 1.4;
 const BLINK_SPREAD = 2.7;
 /** Fechar é mais rápido que abrir (s). */
 const BLINK_CLOSE = 0.075;
-const BLINK_OPEN = 0.15;
+const BLINK_HOLD = 0.04;
+const BLINK_OPEN = 0.16;
+/**
+ * No modelo do programa as pálpebras se encontram com este peso. Passar daí punha a de cima por
+ * dentro da de baixo. Nos outros modelos VRM, olho fechado é o peso inteiro.
+ */
+const LIDS_MEET = 0.68;
 
 /** Palco three.js: carrega o VRM, enquadra o espaço de sinalização e desenha. */
 export class ThreeVrmStage implements AvatarStage {
@@ -109,6 +119,9 @@ export class ThreeVrmStage implements AvatarStage {
   readonly #steady = new SteadyHands();
   readonly #flow = new MotionFlow();
   #volumes: BodyVolume[] = [];
+  #fingers: ReturnType<typeof fitFingers> = [];
+  #framing?: Framing;
+  readonly #keeper = new FrameKeeper();
   #time = Math.random() * 60;
   readonly #gaze = new Object3D();
   #nextGaze = 0;
@@ -202,9 +215,10 @@ export class ThreeVrmStage implements AvatarStage {
     this.#vrm = vrm;
     if (this.#options.clothes) this.setClothes(this.#options.clothes);
     vrm.scene.updateMatrixWorld(true);
-    this.#volumes = fitBodyVolumes(vrmBodySamples(vrm), (name) =>
-      vrm.humanoid.getNormalizedBoneNode(name as never),
-    );
+    const bone = (name: string) => vrm.humanoid.getNormalizedBoneNode(name as never);
+    const samples = vrmBodySamples(vrm);
+    this.#volumes = fitBodyVolumes(samples, bone);
+    this.#fingers = fitFingers(samples, bone);
     if (shirt) this.#joints = new JointShape(vrm, shirt, this.#shape);
     if (!light) this.#shade = new HandShade(vrm, this.#shape);
     if (this.#options.living) this.#body = new LivingBody(vrm);
@@ -237,7 +251,7 @@ export class ThreeVrmStage implements AvatarStage {
   /** Troca a cor da roupa (só no modelo do programa). */
   setClothes(color: string): void {
     this.#options.clothes = color;
-    if (this.#vrm) dyeClothes(this.#vrm.scene, color, this.#options.light === true);
+    if (this.#vrm) dyeClothes(this.#vrm.scene, color);
   }
 
   /** Troca o aviso na base da janela; `null` tira. */
@@ -281,7 +295,7 @@ export class ThreeVrmStage implements AvatarStage {
     camera.aspect = width / height;
     const tan = Math.tan((camera.fov * Math.PI) / 360);
     const { top } = this.#span;
-    const bottom = this.#span.bottom - (this.#options.notice ? FRAME_NOTICE : 0);
+    const bottom = this.#span.bottom - (this.#options.notice ? FRAME_NOTICE : FRAME_BELOW);
     const distance = Math.max((top - bottom) / 2 / tan, FRAME_WIDTH / 2 / (tan * camera.aspect));
     // Num canvas alto, a largura dos braços decide a distância e sobra altura. A
     // sobra vai para baixo do quadril, e não para cima da cabeça, onde só ficaria vazio.
@@ -290,6 +304,16 @@ export class ThreeVrmStage implements AvatarStage {
     camera.position.set(0, center, distance);
     camera.lookAt(0, center, 0);
     camera.updateProjectionMatrix();
+    // Embaixo, a mão para antes do aviso, que nunca a cobre.
+    const low = center - this.#span.bottom - (this.#options.notice ? 0.012 : -0.02);
+    const edge = (half: number) => ({ free: 0.84 * half, most: 0.96 * half });
+    this.#framing = {
+      distance,
+      height: center,
+      side: edge(halfHeight * camera.aspect),
+      top: edge(top - center),
+      bottom: { free: low - 0.06, most: low },
+    };
   }
 
   render(
@@ -310,7 +334,11 @@ export class ThreeVrmStage implements AvatarStage {
       frame.pose,
       frame.contacts,
       this.#options.collisions ? this.#volumes : [],
-      () => this.#body?.apply(dt),
+      () => {
+        keepFingersOut(bone, this.#fingers);
+        this.#body?.apply(dt);
+        if (this.#framing) this.#keeper.apply(bone, this.#framing, dt);
+      },
       { hands: this.#steady, dt },
     );
     this.#lastContacts = result.contacts;
@@ -413,10 +441,15 @@ export class ThreeVrmStage implements AvatarStage {
     if (this.#blinkTime < 0) return;
     this.#blinkTime += dt;
     const t = this.#blinkTime;
-    const w = t < BLINK_CLOSE ? t / BLINK_CLOSE : 1 - (t - BLINK_CLOSE) / BLINK_OPEN;
-    manager.setValue("blink", Math.min(1, Math.max(0, w)));
+    const opening = t - BLINK_CLOSE - BLINK_HOLD;
+    const closed = MathUtils.smoothstep(t, 0, BLINK_CLOSE);
+    const w = closed * (1 - MathUtils.smoothstep(opening, 0, BLINK_OPEN));
+    // A sobrancelha que desce já baixa a pálpebra; a que sobe a afasta.
+    const [up, down] = [manager.getValue("browUp"), manager.getValue("browDown")];
+    const meet = down === null ? 1 : LIDS_MEET + 0.14 * (up ?? 0) - 0.1 * down;
+    manager.setValue("blink", w * meet);
     this.#touched.add("blink");
-    if (t > BLINK_CLOSE + BLINK_OPEN) {
+    if (opening > BLINK_OPEN) {
       this.#blinkTime = -1;
       this.#sinceBlink = 0;
     }
@@ -470,13 +503,17 @@ export function poseSkeleton(
 ): { contacts?: ContactReport; collisions?: CollisionReport } {
   for (const [name, q] of pose) bone(name)?.quaternion.copy(q);
   adjust?.();
-  const report = contacts.length ? applyContacts(bone, root, contacts) : undefined;
+  steady?.hands.touches.next(steady.dt);
+  const report = applyContacts(bone, root, contacts, {
+    ease: steady && ((side, shift, reach) => steady.hands.touch(side, shift, reach, steady.dt)),
+    letGo: steady && ((contact, missing) => steady.hands.touches.step(contact, missing)),
+  });
   if (!volumes.length) return { contacts: report };
   if (steady) root.updateMatrixWorld(true);
   const before = steady?.hands.before(bone);
   const collisions = resolveCollisions(bone, root, volumes, contacts);
   if (steady && before) {
-    steady.hands.apply(bone, before, steady.dt);
+    steady.hands.apply(bone, before, steady.dt, collisions.swivel);
     root.updateMatrixWorld(true);
   }
   return { contacts: report, collisions };

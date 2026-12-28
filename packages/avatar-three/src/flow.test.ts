@@ -63,6 +63,33 @@ describe("MotionFlow", () => {
     expect(late).toBeLessThan(0.06);
   });
 
+  it("numa virada de meia volta não troca o sentido do giro", () => {
+    const seen = play(
+      (t) => ({ rightHand: -1.62 + 3.2 * Math.min(1, Math.max(0, (t - 0.5) / 0.25)) }),
+      1.2,
+    );
+    const angles = seen.map(({ drawn }) => angle(drawn.get("rightHand")));
+    const steps = angles.slice(1).map((v, i) => Math.abs(v - (angles[i] as number)));
+    expect(Math.max(...steps)).toBeLessThan(0.3);
+    expect(angles.at(-1)).toBeCloseTo(1.58, 2);
+  });
+
+  it("o toque entra aos poucos e chega inteiro", () => {
+    const flow = new MotionFlow();
+    const seen: number[] = [];
+    for (let i = 1; i <= 60; i++) {
+      const touch = { side: "right", anchor: "chest", point: "palm" } as const;
+      const contacts = i > 30 ? [{ ...touch, offset: new Vector3(0, 0.1, 0.2), weight: 1 }] : [];
+      const frame = flow.push(pose({ rightHand: 0 }), new Map(), contacts, 1 / 60);
+      seen.push(frame.contacts[0]?.weight ?? 0);
+      if (frame.contacts[0]) expect(frame.contacts[0].offset.y).toBeCloseTo(0.1, 6);
+    }
+    const steps = seen.slice(1).map((w, i) => w - (seen[i] as number));
+    expect(Math.max(...steps)).toBeLessThan(0.2);
+    expect(Math.min(...steps)).toBeGreaterThan(-1e-9);
+    expect(seen.at(-1)).toBeCloseTo(1, 6);
+  });
+
   it("em computador lento mostra o que foi pedido, sem atraso", () => {
     const seen = play((t) => ({ rightHand: t }), 6, 8);
     const { t, drawn } = seen.at(-1) as (typeof seen)[number];

@@ -227,6 +227,15 @@ describe("buildTimeline", () => {
     expect(mouth[2]?.start).toBeGreaterThan(second - 0.1);
   });
 
+  it("na palavra soletrada a boca diz a palavra inteira, uma vez só", () => {
+    const { mouth, segments } = planGloss("ANA CASA", catalog, { mouthing: true });
+    expect(mouth.map((cue) => cue.shape)).toEqual(["aa", "aa", "aa", "aa"]);
+    const casa = segments[3]?.start ?? 0;
+    // A segunda vogal de ANA ainda soa com a segunda letra na mão, e acaba antes de CASA.
+    expect(mouth[1]?.end).toBeGreaterThan(segments[1]?.start ?? 0);
+    expect(mouth[1]?.end).toBeLessThan(casa + 0.3);
+  });
+
   it("devolve uma linha do tempo vazia sem sinais", () => {
     const sentences = parseGloss("[PONTO]");
     expect(buildTimeline(resolveUnits(sentences, catalog), sentences, catalog)).toEqual({

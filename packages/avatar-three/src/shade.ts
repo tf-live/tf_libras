@@ -104,6 +104,14 @@ vec3 eyelid( vec3 color, vec3 p ) {
 }
 `;
 
+/**
+ * O olho recua atrás da pálpebra que fecha. Com a testa franzida a pálpebra desce rente a ele, e
+ * na piscada a íris aparecia por cima da pele.
+ */
+export const EYE_BACK = `
+transformed.z -= 0.004 * smoothstep( 0.0, 0.5, lids );
+`;
+
 /** Acompanha as mãos, quadro a quadro. */
 export class HandShade {
   readonly #uniforms: LivingShade;

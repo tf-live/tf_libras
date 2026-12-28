@@ -128,17 +128,27 @@ vec4 shuttered( vec2 at ) {
   vec4 sharp = reduced( at );
   if ( shutterOn < 0.5 ) return sharp;
   vec2 near = texture2D( around, at ).xy;
-  if ( length( near / texel ) < 1.0 ) return sharp;
-  // Na borda, o ponto vale pelo vizinho mais rápido: o contorno borra junto com a mão.
-  vec4 here = moved( at );
-  vec2 step = 2.0 * texel;
-  for ( int i = 0; i < 4; i ++ ) {
-    vec4 next = moved( at + step * vec2( i < 2 ? - 1.0 : 1.0, i % 2 == 0 ? - 1.0 : 1.0 ) );
-    if ( dot( next.xy, next.xy ) > dot( here.xy, here.xy ) ) here = next;
+  float fast = smoothstep( 0.5, 1.5, length( near / texel ) );
+  if ( fast <= 0.0 ) return sharp;
+  // O ponto vale pela média com os vizinhos: escolher um só deles deixava a borda pontilhada.
+  vec4 seat[ 5 ];
+  vec3 mean = vec3( 0.0 );
+  float front = 1000.0;
+  for ( int i = 0; i < 5; i ++ ) {
+    vec2 aside = i == 0 ? vec2( 0.0 ) : vec2( i < 3 ? - 2.0 : 2.0, i % 2 == 0 ? - 2.0 : 2.0 );
+    vec4 m = moved( at + aside * texel );
+    m.a *= i == 0 ? 2.0 : 1.0;
+    mean += vec3( m.xy, 1.0 ) * m.a;
+    if ( m.a > 0.3 ) front = min( front, m.z );
+    seat[ i ] = m;
   }
-  vec2 v = held( dot( here.xy, here.xy ) > 0.25 * dot( near, near ) ? here.xy : near );
-  float speed = dot( v, v );
-  float still = 1.0 - smoothstep( 0.1, 0.4, dot( here.xy, v ) / speed );
+  vec2 own = mean.xy / max( mean.z, 0.001 );
+  float led = smoothstep( 0.15, 0.5, dot( own, own ) / dot( near, near ) ) * smoothstep( 0.0, 1.0, mean.z );
+  vec2 v = held( mix( near, own, led ) );
+  float speed = max( dot( v, v ), 1e-12 );
+  float goes = 0.0;
+  for ( int i = 0; i < 5; i ++ ) goes += seat[ i ].a * smoothstep( 0.1, 0.4, dot( seat[ i ].xy, v ) / speed );
+  float still = 1.0 - min( 1.0, goes / 3.5 );
   vec4 sum = sharp;
   for ( int i = 0; i < 12; i ++ ) {
     float t = ( float( i ) + 0.5 ) / 12.0 - 0.5;
@@ -147,10 +157,10 @@ vec4 shuttered( vec2 at ) {
     vec4 seen = texture2D( image, there );
     // Só o que anda junto com o borrão, e não está atrás deste ponto, chega até ele.
     float comes = smoothstep( 0.05, 0.6, other.a ) * smoothstep( 0.3, 0.7, dot( other.xy, v ) / speed )
-      * ( 1.0 - smoothstep( 0.0, 0.05, other.z - here.z ) );
+      * ( 1.0 - smoothstep( 0.0, 0.05, other.z - front ) );
     sum += mix( mix( seen, sharp, still ), seen, comes );
   }
-  return sum / 13.0;
+  return mix( sharp, sum / 13.0, fast );
 }`;
 
 /** Guarda a pose do quadro anterior e desenha para onde cada parte da imagem anda. */

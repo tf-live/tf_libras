@@ -60,12 +60,24 @@ def barra(X,f):
   k=np.where(r>1e-4,R/np.maximum(r,1e-4),1); Y=X.copy(); Y[:,0]=X[:,0]*(1+(k-1)*w); Y[:,2]=zc+(X[:,2]-zc)*(1+(k-1)*w)
   for _ in range(6): Y=Y+(.5*w)[:,None]*(A@Y-Y)
   return Y
-def punho(X):
-  """Manga de malha: acaba na dobra do punho e fecha em volta dele."""
-  a=np.abs(X[:,0]); Y=X.copy(); novo=np.where(a>.62,.62+(a-.62)*(.689-.62)/(.706-.62),a); Y[:,0]=np.sign(X[:,0])*novo; w=smooth(.605,.665,novo); cy,cz=1.3612,.0192
-  # raio do pano em cada ponto: 3 mm por fora da pele do punho
-  ang=np.arctan2(X[:,1]-cy,X[:,2]-cz); r=np.hypot(X[:,1]-cy,X[:,2]-cz); ry,rz=np.interp(novo,[.60,.64,.67,.69],[.0295,.0272,.0250,.0240]),np.interp(novo,[.60,.64,.67,.69],[.0365,.0350,.0350,.0350]); alvo=1/np.sqrt((np.sin(ang)/ry)**2+(np.cos(ang)/rz)**2)
-  k=1+(np.minimum(alvo/np.maximum(r,1e-4),1.25)-1)*w; Y[:,1]=cy+(X[:,1]-cy)*k; Y[:,2]=cz+(X[:,2]-cz)*k; return Y
+BOCA=.7075   # onde a manga acaba: 7 mm depois da emenda da mão com o antebraço
+# meia altura e meia largura da manga (m) dali até a mão: punho de homem adulto tem uns 6 cm por 4, e o da base era de criança
+PULSO=np.array([[.585,.0350,.0378],[.610,.0305,.0348],[.635,.0261,.0318],[.660,.0236,.0298],[.685,.0227,.0299],[.697,.0220,.0320],[.702,.0100,.0100]])
+def punho(X,f,pele):
+  """Manga de malha: cobre o punho e fecha em volta dele, sem folga. `pele`: a mão e o antebraço prontos."""
+  e,c=np.unique(np.sort(np.concatenate([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]),1),axis=0,return_counts=True); beira=np.unique(e[c==1]); beira=beira[np.abs(X[beira,0])>.65]; Y=X.copy(); cy,cz=1.3600,.0200; giro=lambda v:np.arctan2(v[:,1]-cy,v[:,2]-cz)
+  for sg in(1,-1):
+    q=(X[:,0]*sg>.59); p=pele[(pele[:,0]*sg>.60)&(pele[:,0]*sg<.725)]
+    # a beirada da camisa era torta: aqui ela fica reta em volta do punho
+    b=X[beira]; b=b[b[:,0]*sg>0]; ab=giro(b); o=np.argsort(ab); fim=np.interp(giro(X[q]),ab[o],np.abs(b[o,0]),period=2*np.pi); a=np.abs(X[q,0]); x=np.where(a>.62,.62+(a-.62)*(BOCA-.62)/(fim-.62),a); Y[q,0]=sg*x; w=smooth(.600,.655,x)
+    # raio da pele em cada direção e distância; o pano fica 2,4 mm por fora e a beirada encosta
+    ap,rp,xp=giro(p),np.hypot(p[:,1]-cy,p[:,2]-cz),p[:,0]*sg; an=giro(X[q]); r=np.hypot(X[q,1]-cy,X[q,2]-cz); alvo=np.zeros(q.sum())
+    for i,(xx,aa) in enumerate(zip(np.maximum(x,xp.min()+.002),an)):
+      d=np.abs((ap-aa+np.pi)%(2*np.pi)-np.pi); g=np.exp(-(d/.16)**2-((xp-xx)/.0035)**2)+1e-12; alvo[i]=(g*rp).sum()/g.sum()
+    folga=np.interp(x,[.60,.66,.700,BOCA],[.006,.0030,.0024,.0008]); r=r*(1-w)+(alvo+folga)*w
+    ry,rz=np.interp(x,PULSO[:,0],PULSO[:,1]),np.interp(x,PULSO[:,0],PULSO[:,2]); osso=((np.abs(np.sin(an))/ry)**2.3+(np.abs(np.cos(an))/rz)**2.3)**(-1/2.3)*(x>PULSO[0,0]); r=np.maximum(r,osso)
+    Y[q,1]=cy+np.sin(an)*r; Y[q,2]=cz+np.cos(an)*r
+  return Y
 def fora_da_beirada(q,L,o):
   """Distância até a beirada do decote, pela roupa: negativa é para dentro, no pescoço."""
   d,i=cKDTree(L).query(q); v=q-L[i]; a=(v*o[i]).sum(1); return np.where(a>=0,d,-d)
@@ -131,9 +143,9 @@ def malha_da_gola(P,N,U,F,D,PS,NS,FS,DP,n=160,passo=.0032):
   k0=len(P); print('gola careca',len(pos),'y',pos[:,1].min().round(3),pos[:,1].max().round(3),'tirou da malha antiga',int(sai.sum()))
   return np.vstack([P,pos]),np.vstack([N,nv]),np.vstack([U,uv]),np.vstack([F,f+k0]),np.vstack([D,W.reshape(R*C,-1)]),np.r_[np.full(k0,9.),S.reshape(-1)]
 def antebraco(P,N,U,F):
-  """Pele do antebraço dentro da manga: a mão da base acabava na beirada, e o punho dobrado mostrava a manga oca."""
+  """Um dedo de pele para dentro da manga: a mão da base acaba bem na beirada."""
   # afina dentro da manga, para nunca furar o pano
-  partes=[]; aneis=np.array([.7005,.695,.689,.682,.675,.667,.658,.648,.636,.622]); m=36; an=np.arange(m)/m*2*np.pi-np.pi; cy,cz=1.3585,.0205
+  partes=[]; aneis=np.array([.7005,.695,.689]); m=36; an=np.arange(m)/m*2*np.pi-np.pi; cy,cz=1.3585,.0205
   for sg in(1,-1):
     ang_=lambda p:np.arctan2(p[...,1]-cy,p[...,2]-cz); q=(P[:,0]*sg>.688)&(P[:,0]*sg<.714); p=P[q]; ang=ang_(p); r=np.hypot(p[:,1]-cy,p[:,2]-cz); R0=np.zeros(m)
     for i,a in enumerate(an): d=np.abs((ang-a+np.pi)%(2*np.pi)-np.pi); w=np.exp(-(d/.22)**2)*np.exp(-((p[:,0]*sg-.7005)/.006)**2)+1e-9; R0[i]=(r*w).sum()/w.sum()
@@ -148,7 +160,7 @@ def antebraco(P,N,U,F):
       _,i,l=melhor; l=l/l.sum(); return (U[t[i]]*l[:,None]).sum(0)
     X=[];UV=[]
     for x in aneis:
-      ry,rz=np.interp(x,[.622,.636,.655,.672,.692],[.0150,.0165,.0175,.0180,.0188]),np.interp(x,[.622,.636,.655,.672,.692],[.0160,.0195,.0230,.0262,.0300]); el=1/np.sqrt((np.sin(an)/ry)**2+(np.cos(an)/rz)**2); k=smooth(.672,.697,x); rr=el*(1-k)+R0*k-.0012*smooth(.695,.7005,x); yc,zc=cy*k+1.3612*(1-k),cz*k+.0192*(1-k)
+      ry,rz=np.interp(x,[.622,.636,.655,.672,.692],[.0150,.0165,.0175,.0180,.0188]),np.interp(x,[.622,.636,.655,.672,.692],[.0160,.0195,.0230,.0262,.0300]); el=1/np.sqrt((np.sin(an)/ry)**2+(np.cos(an)/rz)**2); k=smooth(.672,.697,x); rr=(el*(1-k)+R0*k-.0012*smooth(.695,.7005,x))*(1-.30*smooth(.6985,.687,x)); yc,zc=cy*k+1.3612*(1-k),cz*k+.0192*(1-k)
       X.append(np.stack([np.full(m,sg*x),yc+np.sin(an)*rr,zc+np.cos(an)*rr],1)); dist=.7005-x; volta=.030-abs((dist%.060)-.030); UV.append(np.array([uvde(a,.7030+volta) for a in an]))
     # cada quadrado com a textura do próprio canto: a emenda do mapa não passa por dentro dele
     X,UV=np.stack(X),np.stack(UV); first=X.reshape(-1,3); a=np.arange(len(first)).reshape(-1,m); b=np.roll(a,-1,1); fq=np.concatenate([np.stack([a[:-1],a[1:],b[1:]],-1).reshape(-1,3),np.stack([a[:-1],b[1:],b[:-1]],-1).reshape(-1,3)]); nv=normais(first,fq); fora=first-[0,1.36,.02]; fora[:,0]=0
