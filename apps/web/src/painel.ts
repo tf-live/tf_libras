@@ -119,7 +119,11 @@ function paintState(): void {
 async function ensureSession(): Promise<void> {
   const info = await api.get(SESSION).catch(() => undefined);
   if (info && info.state !== "ended" && info.state !== "error") return;
-  await api.create({ source: "audio", sessionId: SESSION, composition: { enabled: false } } as never);
+  await api.create({
+    source: "audio",
+    sessionId: SESSION,
+    composition: { enabled: false },
+  } as never);
 }
 
 async function begin(): Promise<void> {
@@ -262,7 +266,9 @@ async function showGlossary(): Promise<void> {
 $("salvar").onclick = async () => {
   const next: Glossary = { ...glossary };
   for (const group of GROUPS) {
-    const rows = $<HTMLTextAreaElement>(`g-${group}`).value.split("\n").filter((r) => r.trim());
+    const rows = $<HTMLTextAreaElement>(`g-${group}`)
+      .value.split("\n")
+      .filter((r) => r.trim());
     const bad = rows.find((r) => !/^\s*[^=]+=\s*\S/.test(r));
     if (bad) {
       $("salvo").textContent = `Falta o = nesta linha: ${bad}`;

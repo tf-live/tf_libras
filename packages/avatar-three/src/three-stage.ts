@@ -2,15 +2,18 @@ import { type VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import {
   Color,
   DirectionalLight,
+  Euler,
   HemisphereLight,
   type Material,
   type Mesh,
   MeshBasicMaterial,
   type MeshStandardMaterial,
   NeutralToneMapping,
-  type Object3D,
+  Object3D,
+  PCFShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
+  Quaternion,
   Scene,
   type SkinnedMesh,
   Timer,
@@ -57,11 +60,18 @@ const FRAME_BELOW_HIPS = 0.02;
 /** Largura mínima visível (braços abertos em sinais como QUAL). */
 const FRAME_WIDTH = 1.0;
 
+/** Quanto aproximar as pernas, em radianos. */
+const LEG_CLOSE = 0.17;
+
 /** Só a cor e a textura, sem cálculo de luz. */
 function flat(material: Material): Material {
   const from = material as MeshStandardMaterial;
+  // Sem luz, tecido escuro viraria uma mancha preta: clareia só a roupa.
+  const color = from.color.clone();
+  if (from.name === "Clothes") color.multiplyScalar(2.2);
   return new MeshBasicMaterial({
-    color: from.color,
+    toneMapped: false,
+    color,
     map: from.map,
     alphaTest: from.alphaTest,
     transparent: from.transparent,
@@ -84,6 +94,9 @@ export class ThreeVrmStage implements AvatarStage {
   #lastContacts?: ContactReport;
   #lastCollisions?: CollisionReport;
   #volumes: BodyVolume[] = [];
+  #time = 0;
+  readonly #gaze = new Object3D();
+  #nextGaze = 0;
 
   constructor(options: ThreeVrmStageOptions) {
     this.#options = {
@@ -140,6 +153,8 @@ export class ThreeVrmStage implements AvatarStage {
     renderer.setClearColor(0x000000, 0);
     // Neutral (Khronos PBR Neutral) preserva matiz e saturação: o tom de pele não muda.
     renderer.toneMapping = NeutralToneMapping;
+    renderer.shadowMap.enabled = !this.#options.light;
+    renderer.shadowMap.type = PCFShadowMap;
     this.#renderer = renderer;
     this.setBackground(this.#options.background ?? null);
     // Luz de estúdio suave: o ambiente refletido (pele e olhos) e o hemisfério preenchem as
@@ -147,17 +162,30 @@ export class ThreeVrmStage implements AvatarStage {
     if (!this.#options.light) {
       const pmrem = new PMREMGenerator(renderer);
       this.#scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      this.#scene.environmentIntensity = 0.35;
+      this.#scene.environmentIntensity = 0.45;
       pmrem.dispose();
     }
-    this.#scene.add(new HemisphereLight(0xffffff, 0x9aa4b0, 0.8));
+    this.#scene.add(new HemisphereLight(0xffffff, 0xb0a8a0, 1.15));
     const lights: Array<[number, number, number, number, number]> = [
-      [0xfff4e8, 1.7, 0.9, 1.9, 2.4],
-      [0xffffff, 1.2, -0.4, 2.2, -1.8],
+      [0xfff6ee, 1.75, 0.8, 2.9, 2.6],
+      [0xffffff, 1.3, -0.6, 2.2, -1.8],
     ];
     for (const [color, intensity, x, y, z] of lights) {
       const light = new DirectionalLight(color, intensity);
       light.position.set(x, y, z);
+      if (!this.#options.light && z > 0) {
+        // A mão faz sombra no peito e no rosto: é o que mais dá sensação de corpo real.
+        light.castShadow = true;
+        light.target.position.set(0, 1.35, 0);
+        this.#scene.add(light.target);
+        Object.assign(light.shadow.camera, { left: -0.8, right: 0.8, top: 0.7, bottom: -0.7 });
+        Object.assign(light.shadow.camera, { near: 0.5, far: 6 });
+        light.shadow.mapSize.set(2048, 2048);
+        light.shadow.bias = -0.0004;
+        light.shadow.normalBias = 0.006;
+        light.shadow.radius = 5;
+        light.shadow.intensity = 0.65;
+      }
       this.#scene.add(light);
     }
 
@@ -173,6 +201,10 @@ export class ThreeVrmStage implements AvatarStage {
       obj.frustumCulled = false;
       // Cabelo e cílios com recorte de alfa: alpha-to-coverage suaviza a borda com o MSAA.
       const mesh = obj as Mesh;
+      if (mesh.isMesh) {
+        mesh.receiveShadow = true;
+        mesh.castShadow = true;
+      }
       const materials = mesh.isMesh ? ([] as Material[]).concat(mesh.material) : [];
       for (const material of materials) {
         if (material.alphaTest > 0 && !this.#options.light) material.alphaToCoverage = true;
@@ -188,7 +220,8 @@ export class ThreeVrmStage implements AvatarStage {
     this.#volumes = fitBodyVolumes(vrmBodySamples(vrm), (name) =>
       vrm.humanoid.getNormalizedBoneNode(name as never),
     );
-    if (vrm.lookAt) vrm.lookAt.target = this.#camera;
+    this.#scene.add(this.#gaze);
+    if (vrm.lookAt) vrm.lookAt.target = this.#gaze;
 
     this.#frame();
     this.#resize = new ResizeObserver(() => this.#fit());
@@ -274,10 +307,58 @@ export class ThreeVrmStage implements AvatarStage {
       }
       if (this.#options.autoBlink && manager.getExpression("blink")) this.#blink(dt);
     }
+    const restore = this.#idle(dt, bone);
     vrm.update(dt);
+    restore();
     if (this.#options.shouldDraw?.(renderer.domElement) === false) return;
     renderer.render(this.#scene, this.#camera);
     this.#options.onFrame?.(renderer.domElement);
+  }
+
+  /**
+   * Vida entre um sinal e outro: respiração, cabeça que nunca fica parada e olhar que se
+   * mexe um pouco. Só entra no desenho: a pose do sinal volta ao original em seguida.
+   */
+  #idle(dt: number, bone: (name: string) => Object3D | null): () => void {
+    this.#time += dt;
+    const t = this.#time;
+    const sway = (a: number, b: number, c: number) =>
+      (Math.sin(t * a) + Math.sin(t * b + 1.3) * 0.6 + Math.sin(t * c + 2.1) * 0.4) / 2;
+    const breath = Math.sin((t * 2 * Math.PI) / 4.2);
+    const moves: Array<[string, number, number, number]> = [
+      ["upperChest", -0.006 * breath, 0, 0],
+      ["neck", 0.012 * sway(0.7, 1.13, 0.31), 0.02 * sway(0.43, 0.91, 0.23), 0],
+      [
+        "head",
+        0.014 * sway(0.61, 1.37, 0.27),
+        0.022 * sway(0.37, 0.83, 0.19),
+        0.016 * sway(0.47, 0.71, 0.17),
+      ],
+    ];
+    const saved: Array<[Object3D, Quaternion]> = [];
+    // Pernas quase juntas: o modelo nasce de pernas abertas.
+    for (const [name, z] of [
+      ["leftUpperLeg", -LEG_CLOSE],
+      ["rightUpperLeg", LEG_CLOSE],
+    ] as const) {
+      bone(name)?.rotation.set(0, 0, z);
+    }
+    for (const [name, x, y, z] of moves) {
+      const node = bone(name);
+      if (!node) continue;
+      saved.push([node, node.quaternion.clone()]);
+      node.quaternion.multiply(new Quaternion().setFromEuler(new Euler(x, y, z)));
+    }
+    this.#nextGaze -= dt;
+    if (this.#nextGaze <= 0) {
+      this.#nextGaze = 0.8 + Math.random() * 2.2;
+      this.#gaze.position.copy(this.#camera.position);
+      this.#gaze.position.x += (Math.random() - 0.5) * 0.12;
+      this.#gaze.position.y += (Math.random() - 0.5) * 0.08;
+    }
+    return () => {
+      for (const [node, q] of saved) node.quaternion.copy(q);
+    };
   }
 
   #blink(dt: number): void {

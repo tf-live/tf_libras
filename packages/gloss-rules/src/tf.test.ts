@@ -3,7 +3,9 @@ import { ContextTranslator, normalizeSpeech, toGlossPro } from "./index";
 
 const V = new Set(
   `BANCO BANCO&DINHEIRO BANCO&SENTAR SAIR CANCELAR REUNIÃO CHUVA % ROSA TODOS BEM_VINDO EVENTO
-   MANGA MANGA&ROUPA MANGA&FRUTA TER DÚVIDA LEVANTAR&MÃO MÃO OBRIGADO SENTAR FECHAR ELE`.split(/\s+/),
+   MANGA MANGA&ROUPA MANGA&FRUTA TER DÚVIDA LEVANTAR&MÃO MÃO OBRIGADO SENTAR FECHAR ELE`.split(
+    /\s+/,
+  ),
 );
 describe("TF Libras", () => {
   it.each([

@@ -14,7 +14,13 @@ import {
 } from "./lexicon";
 import { normalizeSpeech } from "./normalize";
 import { chooseSense, type Discourse, Discourse as DiscourseMemory } from "./senses";
-import { COMMON_NAMES, PRO_PHRASES, PRO_SYNONYMS, SER_PASSIVE, type UserGlossary } from "./tf-lexicon";
+import {
+  COMMON_NAMES,
+  PRO_PHRASES,
+  PRO_SYNONYMS,
+  SER_PASSIVE,
+  type UserGlossary,
+} from "./tf-lexicon";
 import { findVerb, isInfinitive, lookupVerb, toSign, type Vocabulary } from "./verbs";
 
 const MARKERS: Readonly<Record<string, string>> = {
@@ -63,8 +69,10 @@ function mergePhrases(words: string[], vocabulary?: Vocabulary, pro?: GlossConte
       i += own[0] - 1;
       continue;
     }
-    const special = pro && PRO_TABLE.find(([parts]) => parts.every((part, j) => words[i + j] === part));
-    const match = special ?? PHRASE_TABLE.find(([parts]) => parts.every((part, j) => words[i + j] === part));
+    const special =
+      pro && PRO_TABLE.find(([parts]) => parts.every((part, j) => words[i + j] === part));
+    const match =
+      special ?? PHRASE_TABLE.find(([parts]) => parts.every((part, j) => words[i + j] === part));
     const size = match ? 0 : vocabulary ? vocabularyPhrase(words, i, vocabulary) : 0;
     if (match) {
       tokens.push({ word: match[0].join(" "), gloss: match[1] });
@@ -97,9 +105,20 @@ function userPhrase(
 }
 
 const PARTICIPLES: Readonly<Record<string, string>> = {
-  aberto: "abrir", feito: "fazer", dito: "dizer", visto: "ver", escrito: "escrever", posto: "pôr",
-  entregue: "entregar", pago: "pagar", eleito: "eleger", preso: "prender", aceito: "aceitar",
-  suspenso: "suspender", morto: "matar", ganho: "ganhar",
+  aberto: "abrir",
+  feito: "fazer",
+  dito: "dizer",
+  visto: "ver",
+  escrito: "escrever",
+  posto: "pôr",
+  entregue: "entregar",
+  pago: "pagar",
+  eleito: "eleger",
+  preso: "prender",
+  aceito: "aceitar",
+  suspenso: "suspender",
+  morto: "matar",
+  ganho: "ganhar",
 };
 
 /** Verbo de um particípio ("canceladas" → cancelar), se houver sinal para ele. */
@@ -192,7 +211,17 @@ const SKIP_BEFORE_VERB = new Set([
 ]);
 
 // Depois de um pronome sujeito, uma palavra ambígua ("costura", "planta") é verbo.
-const SUBJECT_PRONOUNS = new Set(["a gente", "ele", "ela", "você", "nós", "eles", "elas", "vocês", "gente"]);
+const SUBJECT_PRONOUNS = new Set([
+  "a gente",
+  "ele",
+  "ela",
+  "você",
+  "nós",
+  "eles",
+  "elas",
+  "vocês",
+  "gente",
+]);
 
 function glossVerb(
   tokens: Token[],
@@ -432,7 +461,13 @@ function glossSentence(sentence: string, vocabulary?: Vocabulary, pro?: GlossCon
       continue;
     }
     // Nome próprio não perde o "s" ("Marcos").
-    if (pro && (starts[i] ?? 0) > 0 && /^\p{Lu}\p{Ll}/u.test(cased[starts[i] ?? 0] ?? "") && !has(toSign(word)) && !has(toSign(singular(word)))) {
+    if (
+      pro &&
+      (starts[i] ?? 0) > 0 &&
+      /^\p{Lu}\p{Ll}/u.test(cased[starts[i] ?? 0] ?? "") &&
+      !has(toSign(word)) &&
+      !has(toSign(singular(word)))
+    ) {
       output.push(toSign(word));
       continue;
     }
@@ -468,7 +503,10 @@ export function toGlossPro(
   let input = text;
   for (const [wrong, right] of Object.entries(context.glossary?.correcoes ?? {})) {
     const safe = wrong.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    input = input.replace(new RegExp(`(?<![\\p{L}\\p{N}])${safe}(?![\\p{L}\\p{N}])`, "giu"), () => right);
+    input = input.replace(
+      new RegExp(`(?<![\\p{L}\\p{N}])${safe}(?![\\p{L}\\p{N}])`, "giu"),
+      () => right,
+    );
   }
   const sentences = normalizeSpeech(input).match(/[^.!?]+[.!?]*/g) ?? [];
   return sentences

@@ -1,5 +1,5 @@
 ﻿TF LIBRAS 0.2
-Ouve português e sinaliza em Libras com um avatar 3D. Funciona sem internet.
+Ouve português e sinaliza em Libras com uma pessoa virtual realista. Funciona sem internet.
 
 USAR
 1. Abra o TF Libras. O painel abre no navegador (Edge ou Chrome).
@@ -27,4 +27,5 @@ Tenha autorização por escrito de cada pessoa para o uso do avatar.
 
 LIMITES
 É apoio, não substitui intérprete de Libras. Onde a lei ou o contrato pede intérprete, use um.
-Os sinais e o avatar ainda não foram validados por pessoas surdas.
+A pessoa que aparece é fictícia, criada por IA. Os sinais e a pessoa virtual ainda não
+foram validados por pessoas surdas.

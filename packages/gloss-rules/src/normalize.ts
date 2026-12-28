@@ -3,19 +3,58 @@
  * Hesitações, números por extenso, horas, dinheiro e porcentagem.
  */
 const UNITS: Record<string, number> = {
-  um: 1, uma: 1, dois: 2, duas: 2, três: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8,
-  nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15,
-  dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19,
+  um: 1,
+  uma: 1,
+  dois: 2,
+  duas: 2,
+  três: 3,
+  quatro: 4,
+  cinco: 5,
+  seis: 6,
+  sete: 7,
+  oito: 8,
+  nove: 9,
+  dez: 10,
+  onze: 11,
+  doze: 12,
+  treze: 13,
+  quatorze: 14,
+  catorze: 14,
+  quinze: 15,
+  dezesseis: 16,
+  dezessete: 17,
+  dezoito: 18,
+  dezenove: 19,
 };
 const TENS: Record<string, number> = {
-  vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80,
+  vinte: 20,
+  trinta: 30,
+  quarenta: 40,
+  cinquenta: 50,
+  sessenta: 60,
+  setenta: 70,
+  oitenta: 80,
   noventa: 90,
 };
 const HUNDREDS: Record<string, number> = {
-  cem: 100, cento: 100, duzentos: 200, duzentas: 200, trezentos: 300, trezentas: 300,
-  quatrocentos: 400, quatrocentas: 400, quinhentos: 500, quinhentas: 500, seiscentos: 600,
-  seiscentas: 600, setecentos: 700, setecentas: 700, oitocentos: 800, oitocentas: 800,
-  novecentos: 900, novecentas: 900,
+  cem: 100,
+  cento: 100,
+  duzentos: 200,
+  duzentas: 200,
+  trezentos: 300,
+  trezentas: 300,
+  quatrocentos: 400,
+  quatrocentas: 400,
+  quinhentos: 500,
+  quinhentas: 500,
+  seiscentos: 600,
+  seiscentas: 600,
+  setecentos: 700,
+  setecentas: 700,
+  oitocentos: 800,
+  oitocentas: 800,
+  novecentos: 900,
+  novecentas: 900,
 };
 
 /** 3 = centena, 2 = dezena, 1 = unidade (10 a 19 ocupam dezena e unidade). */
@@ -89,15 +128,17 @@ function spelledNumbers(text: string): string {
   return out.join(" ").replaceAll(" \u0001", "").replaceAll("\u0001", "");
 }
 
-const FILLERS = /(^|[\s,])(?:né|ahn?|hã|hum+|éé+|tipo assim|quer dizer|sabe assim|digamos assim)(?=[\s,.!?]|$)/giu;
+const FILLERS =
+  /(^|[\s,])(?:né|ahn?|hã|hum+|éé+|tipo assim|quer dizer|sabe assim|digamos assim)(?=[\s,.!?]|$)/giu;
 
 export function normalizeSpeech(input: string): string {
   let text = input.normalize("NFC");
   text = text.replace(FILLERS, "$1");
   text = text.replace(/^\s*(?:então|bom|olha|bem|aí|daí)\s*,/iu, "");
   // Repetições de gagueira: "vai, vai", "o som, o som".
-  text = text.replace(/(^|[\s,])((?:[\p{L}]+\s+)?[\p{L}]+)(?:\s*,?\s+\2)+(?=[\s,.!?]|$)/giu, (all, a, b) =>
-    /^(muito|bem|não|sim|logo)$/i.test(b) ? all : `${a}${b}`,
+  text = text.replace(
+    /(^|[\s,])((?:[\p{L}]+\s+)?[\p{L}]+)(?:\s*,?\s+\2)+(?=[\s,.!?]|$)/giu,
+    (all, a, b) => (/^(muito|bem|não|sim|logo)$/i.test(b) ? all : `${a}${b}`),
   );
   // Números colados e separadores que quebrariam a frase.
   text = text.replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2").replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2");
@@ -113,5 +154,9 @@ export function normalizeSpeech(input: string): string {
   text = text.replace(/\s*%/g, " porcento");
   text = text.replace(/(?<!\p{L})[àa]s (\d{1,2})(?! ?(?:horas?\b|\d))/giu, "às $1 horas");
   text = text.replace(/(?<!\p{L})[àa] uma hora(?!\p{L})/giu, () => "1 horas");
-  return text.replace(/(?:\s*,)+/g, ",").replace(/^[\s,]+/, "").replace(/\s{2,}/g, " ").trim();
+  return text
+    .replace(/(?:\s*,)+/g, ",")
+    .replace(/^[\s,]+/, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
