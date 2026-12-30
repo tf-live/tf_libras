@@ -211,11 +211,26 @@ function patchSkin(material: MeshStandardMaterial, shape: ShapeUniforms): void {
  */
 const CLOTH_LEVELS = `
   // O lado de dentro da manga, no punho, fica na sombra.
-  float hollow = gl_FrontFacing ? 1.0 : mix( 1.0, 0.3, smoothstep( 0.58, 0.63, abs( vBind.x ) ) );
+  float hollow = gl_FrontFacing ? 1.0 : mix( 1.0, 0.55, smoothstep( 0.58, 0.63, abs( vBind.x ) ) );
   float inner = hollow * ( 1.0 - 0.45 * clamp( - fold / 0.0022, 0.0, 1.0 ) );
   // Com o braço erguido, a frente da axila vira uma dobra funda: o peito escurece até ela.
   vec2 pit = vec2( abs( vBind.x ) - 0.166, 0.75 * ( vBind.y - 1.322 ) ) / 0.052;
   inner *= 1.0 - 0.78 * jointFold[ vBind.x > 0.0 ? 0 : 1 ].w * exp( - dot( pit, pit ) );
+  // Da axila saem três pregas para o peito, mais fundas quanto mais o braço sobe.
+  vec2 hem = vec2( 0.158 - abs( vBind.x ), vBind.y - 1.318 );
+  float away = length( hem );
+  if ( away < 0.12 && vBind.z > 0.0 ) {
+    float way = atan( hem.y, hem.x );
+    float pleats = 0.0;
+    for ( int i = 0; i < 3; i ++ ) {
+      float k = float( i );
+      float off = away * ( way - 0.85 + 0.62 * k - 0.13 * sin( away * 46.0 + k * 2.3 + sign( vBind.x ) ) );
+      float wide = 0.0026 + 0.022 * away;
+      pleats += exp( - off * off / ( wide * wide ) ) - 0.75 * exp( - pow( ( off - 2.1 * wide ) / wide, 2.0 ) );
+    }
+    pleats *= smoothstep( 0.012, 0.034, away ) * smoothstep( 0.12, 0.045, away ) * smoothstep( 0.0, 0.035, vBind.z );
+    inner *= 1.0 - ( 0.15 + 0.22 * jointFold[ vBind.x > 0.0 ? 0 : 1 ].w ) * pleats;
+  }
   inner *= 1.0 - 0.72 * insideElbow( vBind );
   // A mão perto do peito tira a luz do pano.
   float torso = smoothstep( 0.30, 0.22, abs( vBind.x ) );
@@ -249,8 +264,29 @@ const CLOTH_LEVELS = `
   float held = peak / pow( 1.0 + pow( peak / limit, 4.0 ), 0.25 );
   float least = max( 0.028, 0.17 * strong );
   vec3 returned = least * hollow * exp( - held / least ) * dye / strong;
-  reflectedLight.indirectDiffuse = lit * held / max( peak, 1e-4 ) + returned;
+  // A luz principal está perto e do lado esquerdo de quem sinaliza: na foto, a bochecha e a camisa
+  // desse lado são uns 20% mais claras. Igual dos dois lados, o corpo parecia um recorte.
+  float nearer = 1.0 + 0.21 * clamp( vBind.x / 0.16, -1.0, 1.0 );
+  reflectedLight.indirectDiffuse = nearer * ( lit * held / max( peak, 1e-4 ) + returned );
   reflectedLight.directDiffuse = reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3( 0.0 );`;
+
+/**
+ * Quando o ombro sobe, um triângulo ou outro do peito dobra sobre o vizinho e mostra o avesso:
+ * aparecia um risco escuro na roupa clara. Só a boca da manga tem avesso de verdade.
+ */
+const CREASED = `
+  if ( ! gl_FrontFacing && abs( vBind.x ) < 0.58 ) {
+    normal = nonPerturbedNormal = - normal;
+    #ifdef USE_NORMALMAP_TANGENTSPACE
+      tbn = - 1.0 * tbn;
+    #endif
+  }`;
+
+/** O braço que sobe puxa a malha: as dobras da cintura daquele lado se esticam e somem. */
+const WAIST_PULL = `
+  float pulled = 0.85 * mix( jointFold[ 1 ].w, jointFold[ 0 ].w, smoothstep( -0.08, 0.08, vBind.x ) )
+    * smoothstep( 1.17, 1.10, vBind.y ) * smoothstep( 0.24, 0.20, abs( vBind.x ) );
+  diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * FABRIC, pulled );`;
 
 function patchCloth(material: MeshStandardMaterial, shape: ShapeUniforms): void {
   material.onBeforeCompile = (shader) => {
@@ -273,9 +309,11 @@ function patchCloth(material: MeshStandardMaterial, shape: ShapeUniforms): void 
         "#include <common>",
         `#include <common>\n#define FABRIC ${FABRIC.toFixed(3)}\nvarying vec3 vBind;\nuniform vec4 jointFold[ 4 ];\n${SLEEVE_FOLDS}${HAND_SHADE}`,
       )
+      .replace("#include <map_fragment>", `#include <map_fragment>\n${WAIST_PULL}`)
+      .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>\n${CREASED}`)
       .replace(
         "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>\n${SLEEVE_NORMAL}`,
+        `#include <normal_fragment_maps>\n  normal = normalize( mix( normal, nonPerturbedNormal, pulled ) );\n${SLEEVE_NORMAL}`,
       )
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>\n${CLOTH_LEVELS}`);
   };
@@ -346,7 +384,7 @@ function flat(material: Material, joints: ShapeUniforms): Material {
           `#include <project_vertex>
           #ifdef USE_SKINNING
             float lit = 0.5 + 0.5 * dot( normalize( transformedNormal ), vec3( 0.36, 0.48, 0.80 ) );
-            vShade = 1.0 + ${depth.toFixed(2)} * ( lit * lit - 0.68 );
+            vShade = 1.0 + ${depth.toFixed(2)} * ( lit * lit - 0.68 )${from.name === CLOTHES ? " + 0.21 * clamp( position.x / 0.16, -1.0, 1.0 )" : ""};
           #else
             vShade = 1.0;
           #endif`,

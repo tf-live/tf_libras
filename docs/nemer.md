@@ -23,6 +23,7 @@ Caderno do Nemer para o TF Libras. Situação: **RASCUNHO**. Nenhuma pessoa surd
 | A boca forma a palavra do próprio sinal, sem voz, e nunca a frase falada em português | FATO: a articulação-boca faz parte da Libras e ajuda a separar sinais parecidos; o cuidado de quem interpreta é não trazer a estrutura do português. A forma, o tamanho e em quais sinais são HIPÓTESE | 8, 9, 10 |
 | O olhar fica em quem assiste, passeia pela plateia e às vezes acompanha a mão. Na pergunta e na negação ele não sai de quem assiste | HIPÓTESE | |
 | Quanto cada expressão pesa no rosto | HIPÓTESE | |
+| Notícia ruim (CANCELAR, MORRER, ACIDENTE): cantos da boca para baixo. As sobrancelhas ficam para a gramática | HIPÓTESE | |
 | No fim da frase, a expressão se desfaz em quase meio segundo | HIPÓTESE | |
 
 ## Mão e ritmo
