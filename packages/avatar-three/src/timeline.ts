@@ -215,7 +215,8 @@ const QUICK_SIGNS = new Set(
  */
 const WH_BASE = 0.65;
 const NEGATION_PITCH = 0.05;
-const MOOD_WEIGHT = { smile: 0.55, grave: 0.35 } as const;
+// A pessoa da foto já tem um meio sorriso: com 0,35 ele continuava lá numa notícia ruim.
+const MOOD_WEIGHT = { smile: 0.55, grave: 0.6 } as const;
 
 /** Letras da datilologia que têm movimento (o trecho principal não pode ser cortado). */
 export const MOVING_LETTERS = new Set(["H", "J", "K", "X", "Z", "Ç"]);

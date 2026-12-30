@@ -16,6 +16,8 @@ const WRIST_X = 0.6841;
 /** Meia faixa em que a malha passa de um osso para o outro (m). São as mesmas de `corpo.py`. */
 const ELBOW_HINGE = 0.058;
 const WRIST_HINGE = 0.03;
+/** Por fora do cotovelo a volta cabe nesta meia faixa (m). */
+const ELBOW_TURN = 0.028;
 /** O pano começa a franzir com o cotovelo nesta dobra e está todo franzido nesta outra (rad). */
 const FOLD_START = 0.5;
 const FOLD_FULL = 1.9;
@@ -79,6 +81,35 @@ if ( abs( position.x ) > ${glsl(from)} && abs( position.x ) < ${glsl(to)} ) {
 }
 `;
 /**
+ * Por fora do cotovelo, o braço e o antebraço seguem retos até a junta, e só ali o contorno
+ * dá a volta. Misturar os ossos numa faixa larga encurtava o caminho e deixava a ponta como
+ * uma bola pendurada no braço. Por dentro a mistura larga fica: é onde o pano amassa.
+ */
+const ELBOW_ROUND = `
+if ( abs( abs( position.x ) - ${glsl(ELBOW.x)} ) < ${glsl(ELBOW_HINGE)} ) {
+  int joint = position.x > 0.0 ? 0 : 1;
+  float angle = acos( clamp( jointFold[ joint ].x, -1.0, 1.0 ) );
+  if ( angle > 0.05 ) {
+    float s = abs( position.x ) - ${glsl(ELBOW.x)};
+    float after = smoothstep( - ${glsl(ELBOW_HINGE)}, ${glsl(ELBOW_HINGE)}, s );
+    vec3 hinge = jointHinge[ joint ];
+    vec3 tip = jointTip[ joint ];
+    vec3 ahead = cross( hinge, tip );
+    float c = cos( 0.5 * angle );
+    float d = sin( 0.5 * angle ) * ( 2.0 * after - 1.0 );
+    // Desfaz a mistura: quanto este ponto fica para fora (out) e para o lado (beside) do osso.
+    vec3 away = transformed - jointAt[ joint ];
+    vec3 normal = tip * c + ahead * d;
+    float beside = dot( away, hinge );
+    float out1 = dot( away - s * ( ahead * c - tip * d ), normal ) / max( dot( normal, normal ), 0.02 );
+    float outside = smoothstep( 0.0, 0.6, out1 / max( length( vec2( out1, beside ) ), 0.001 ) );
+    float turn = angle * ( smoothstep( - ${glsl(ELBOW_TURN)}, ${glsl(ELBOW_TURN)}, s ) - 0.5 );
+    vec3 round1 = hinge * beside + ( ahead * cos( turn ) - tip * sin( turn ) ) * s + ( tip * cos( turn ) + ahead * sin( turn ) ) * out1;
+    transformed = mix( transformed, jointAt[ joint ] + round1, outside );
+  }
+}
+`;
+/**
  * Dobrado, o cotovelo afina até a ponta do osso. Sem isto a manga, que é um tubo, terminava
  * num toco redondo da largura do braço.
  */
@@ -87,15 +118,15 @@ const ELBOW_POINT = `
   int joint = position.x > 0.0 ? 0 : 1;
   float beside = ( abs( position.x ) - ${glsl(ELBOW.x)} ) / 0.062;
   float sharp = jointFold[ joint ].z * exp( - beside * beside );
-  if ( sharp > 0.01 ) {
+  if ( jointFold[ joint ].y > 0.01 ) {
     vec3 away = transformed - jointAt[ joint ];
-    float down = dot( away, jointTip[ joint ] ) / max( length( away ), 0.001 );
-    transformed -= jointHinge[ joint ] * dot( away, jointHinge[ joint ] ) * 0.38 * sharp * smoothstep( -0.25, 0.7, down );
-    transformed += jointTip[ joint ] * 0.004 * sharp * smoothstep( 0.6, 1.0, down );
+    float past = dot( away, jointTip[ joint ] );
+    transformed -= jointHinge[ joint ] * dot( away, jointHinge[ joint ] ) * 0.18 * sharp * smoothstep( -0.045, 0.030, past );
+    transformed += jointTip[ joint ] * 0.005 * jointFold[ joint ].y * exp( - beside * beside ) * smoothstep( 0.0, 0.045, past );
   }
 }
 `;
-export const ELBOW_BEND = bend(ELBOW.x - ELBOW_HINGE, ELBOW.x + ELBOW_HINGE, 0) + ELBOW_POINT;
+export const ELBOW_BEND = ELBOW_ROUND + ELBOW_POINT;
 export const WRIST_BEND = bend(WRIST_X - WRIST_HINGE, WRIST_X + WRIST_HINGE, 2);
 
 /**
@@ -130,12 +161,12 @@ float sleeveFold( vec3 p ) {
 /** Quanto este ponto fica espremido dentro do cotovelo dobrado (0 a 1): ali não chega luz. */
 float insideElbow( vec3 p ) {
   int arm = p.x > 0.0 ? 0 : 1;
-  float s = ( abs( p.x ) - ${glsl(ELBOW.x)} ) / 0.052;
+  float s = ( abs( p.x ) - ${glsl(ELBOW.x)} ) / 0.070;
   float shut = jointFold[ arm ].z * exp( - s * s );
   if ( shut < 0.01 ) return 0.0;
   vec4 crook = elbowCrook[ arm ];
   vec2 around = normalize( p.yz - vec2( ${glsl(ELBOW.y)}, ${glsl(ELBOW.z)} ) );
-  return shut * smoothstep( 0.05, 0.75, dot( around, normalize( mix( crook.xy, crook.zw, smoothstep( -0.03, 0.03, s ) ) ) ) );
+  return shut * smoothstep( -0.35, 0.45, dot( around, normalize( mix( crook.xy, crook.zw, smoothstep( -0.03, 0.03, s ) ) ) ) );
 }
 `;
 

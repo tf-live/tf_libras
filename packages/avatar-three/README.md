@@ -35,15 +35,15 @@ Com `conversational` (ligado em `LIVE_TIMELINE_OPTIONS`), cada clipe é medido q
 - **Passagem**: dura conforme a distância e o giro das mãos. A mão já chega em movimento e sai freando.
 - **Mão principal**: com `dominant`, o sinal gravado com a outra mão é espelhado, menos quando o lado é o próprio sentido.
 
-As correções de contato e de colisão também não pulam: o contato entra e sai aos poucos, e `SteadyHands` leva a mão de uma saída para a outra sem salto. As medidas estão em [tools/bancada](tools/bancada/README.md).
+As correções de contato e de colisão também não pulam: o contato entra e sai aos poucos, e `SteadyHands` leva a mão de uma saída para a outra sem salto. A mão de apoio desce ao descanso em cerca de meio segundo, e não na queda solta da gravação (`src/settling.ts`). No fim da frase, a expressão se desfaz aos poucos, por baixo da frase seguinte. As medidas estão em [tools/bancada](tools/bancada/README.md).
 
 ### Corpo e imagem
 
 O palco desenha 0,16 segundo atrasado e passa uma curva suave pela pose (`src/flow.ts`): a mão sai devagar, corre e freia, em vez de arrancar e parar de um quadro para o outro. O vaivém repetido demais na gravação é cortado em duas idas e voltas.
 
-`src/body.ts` faz o que um corpo faz em volta do sinal: o tronco gira para o lado das mãos, a clavícula sobe com o braço, a torção se espalha pelo antebraço, e a cabeça e o olhar ficam no público. A mão volta sempre para o lugar do sinal.
+`src/body.ts` faz o que um corpo faz em volta do sinal: o tronco gira para o lado das mãos, a clavícula sobe com o braço, a torção se espalha pelo antebraço, e a cabeça e o olhar ficam no público. A mão volta sempre para o lugar do sinal. `src/fingers.ts` encosta na palma o dedo dobrado e junta os dedos do punho, sem mexer na dobra da base. `src/framing.ts` segura a mão dentro da janela e acima do aviso.
 
-`src/look.ts` cuida da imagem: luz de estúdio, pele na medida da foto, borda do cabelo em fios, tecido e o aviso na base da janela. `src/joints.ts` mantém o cotovelo e o punho redondos quando dobram e franze a manga. `src/shade.ts` põe a sombra da mão perto do rosto e do peito, os vincos da testa e a pele da pálpebra que fecha. `src/shutter.ts` borra o que anda depressa, como um obturador de 1/120 segundo. No modo leve, sem placa de vídeo, a luz é calculada por ponto da malha, só o contorno é suavizado, e sombra, vinco e borrão ficam de fora. A pessoa é feita pelos roteiros de [tools/pessoa](tools/pessoa/README.md).
+`src/look.ts` cuida da imagem: luz de estúdio, pele na medida da foto, borda do cabelo em fios, tecido e o aviso na base da janela. `src/joints.ts` mantém o cotovelo e o punho redondos quando dobram: por fora, o contorno segue reto até a junta e só ali dá a volta; por dentro, a manga franze. A camisa é mais clara do lado da luz principal, como na foto, e estica quando o braço sobe. `src/shade.ts` põe a sombra da mão perto do rosto e do peito, os vincos da testa e a pele da pálpebra que fecha. `src/shutter.ts` borra o que anda depressa, como um obturador de 1/120 segundo. No modo leve, sem placa de vídeo, a luz é calculada por ponto da malha, só o contorno é suavizado, e sombra, vinco e borrão ficam de fora. A pessoa é feita pelos roteiros de [tools/pessoa](tools/pessoa/README.md).
 
 ### Expressões não manuais
 

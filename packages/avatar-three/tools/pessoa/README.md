@@ -35,5 +35,7 @@ Para outra pessoa: foto de frente, com a mesma luz dos dois lados, fundo liso, 8
 - **A lateral da cabeça se confere girando.** Costeleta, borda da barba, lóbulo e volume do cabelo somem na foto de frente e aparecem quando a cabeça vira.
 - **O punho da manga usa os pesos da pele de baixo.** Com pesos próprios, a boca da manga abria ou a pele furava o pano.
 - **Pano preto também tem medida.** Na foto ele vai de 16 a 45 (de 255), sem brilho de cetim e sem preto puro (`CLOTH_LEVELS`, em `src/look.ts`).
+- **A camisa também tem lado claro.** Na foto, a bochecha e o pano do lado da luz são uns 20% mais claros. Com o peito igual dos dois lados, o corpo parecia recortado e colado.
+- **Cabelo aparado não é preto liso.** Do lado ele é um degradê cinza com mechas; pintado de uma cor só, virava um capacete quando a cabeça girava.
 - **Teste a piscada em cada expressão.** Com a testa franzida, a pálpebra afinava e o olho aparecia por dentro dela.
 - **Gente se julga inteira**: mão, ombro, roupa, pose parada e movimento pesam tanto quanto o rosto.

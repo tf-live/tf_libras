@@ -67,7 +67,7 @@ for x0,x1 in((0,1024),(1024,2048)):
 # na foto a dobra do polegar aparece de lado, funda e escura; esticada em volta do dedo ela virava um anel
 def rasa(L_,x,y,r):
   y0,y1,x0,x1=y-2*r,y+2*r,max(x-2*r,0),x+2*r; q_=L_[y0:y1,x0:x1]; f_=cv2.morphologyEx(q_.astype('f4'),cv2.MORPH_CLOSE,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(27,27))); f_=cv2.GaussianBlur(f_,(0,0),4); Y,X=np.mgrid[y0:y1,x0:x1]; k_=.8*np.exp(-((X-x)**2+(Y-y)**2)/(2*(r*.6)**2)); L_[y0:y1,x0:x1]=q_+np.maximum(f_-q_,0)*k_
-for x_,y_ in((172,612),(1848,602)): rasa(ld[...,0],x_,y_,80)
+for x_,y_,r_ in((172,612,80),(1848,602,80),(828,465,34)): rasa(ld[...,0],x_,y_,r_)
 fo=cv2.cvtColor(np.clip(ld,0,255).astype('u1'),cv2.COLOR_LAB2BGR)
 def raster(tris,attrs,T=T):
   out=np.zeros((T,T,attrs.shape[2]),'f4'); hit=np.zeros((T,T),bool)
@@ -91,6 +91,9 @@ def bil(im,u):
   x=np.clip(u[:,0],0,im.shape[1]-1.01);y=np.clip(u[:,1],0,im.shape[0]-1.01);x0=x.astype(int);y0=y.astype(int);a=(x-x0)[:,None];b=(y-y0)[:,None]; I=im.astype('f4')
   return (I[y0,x0]*(1-a)+I[y0,x0+1]*a)*(1-b)+(I[y0+1,x0]*(1-a)+I[y0+1,x0+1]*a)*b
 cd,cp=bil(fo,mapa(dorso,1,q,dono)),bil(fo,mapa(palma,-1,q,dono)); w=smooth(-.45,.25,P[:,6])[:,None]; col=cd*w+cp*(1-w)
+# de lado, a foto da mão é vista de raspão e esticava em riscos: ali vale a cor geral dela, com a pele fina de um pedaço do dorso
+fob=cv2.GaussianBlur(fo,(0,0),17); geral=bil(fob,mapa(dorso,1,q,dono))*w+bil(fob,mapa(palma,-1,q,dono))*(1-w); miudo=fo.astype('f4')-cv2.GaussianBlur(fo,(0,0),7).astype('f4'); vai=lambda a,L:np.abs(a%(2*L)-L)
+geral+=.8*bil(miudo,np.stack([455+vai(np.abs(P[:,0])*4700,240),655+vai((P[:,1]+.4*P[:,2])*4700,235)],1)); raspa=(.88*smooth(.66,.30,np.abs(P[:,6]))*(dono==0)*smooth(.690,.705,np.abs(P[:,0]))*smooth(.832,.812,np.abs(P[:,0])))[:,None]; col=col*(1-raspa)+geral*raspa; del fob,geral,miudo,raspa
 # a unha do polegar não olha para cima como as outras: na foto do dorso ela aparece de lado, e rasgava. A ponta dele usa
 # a ponta do indicador da foto, virada para onde a unha do polegar olha no modelo
 def ponta_do_polegar(col,cp):
@@ -209,7 +212,7 @@ P2,N2,U2,F2,X2,D2=loop(base_da_mao(V),F,al,UV,WD=DV); D2=junta(D2,P2,(np.abs(P2[
 # debaixo da gola a pele afunda: na malha com poucos pontos, uma quina dela aparecia por cima do pano
 m_=(P2[:,1]>1.38)&(P2[:,1]<1.52)&(np.abs(P2[:,0])<.115); fb_=fora_da_beirada(P2[m_],q_L,o_L); P2[m_]-=N2[m_]*(smooth(.0005,.0065,fb_)*(.0060 if LEVE else .0035))[:,None]
 # o começo da mão, que fica debaixo do punho da manga, encolhe: a pele nunca fura o pano
-k_=np.abs(P2[:,0])>.59; PELE,PELE_N=P2[k_].copy(),N2[k_].copy(); k_=1-.12*smooth(.7073,.7000,np.abs(P2[:,0]))*(np.abs(P2[:,0])>.6); P2[:,1]=1.3595+(P2[:,1]-1.3595)*k_; P2[:,2]=.0195+(P2[:,2]-.0195)*k_
+k_=np.abs(P2[:,0])>.59; PELE,PELE_N=P2[k_].copy(),N2[k_].copy(); k_=1-.05*smooth(.7060,.6990,np.abs(P2[:,0]))*(np.abs(P2[:,0])>.6); P2[:,1]=1.3595+(P2[:,1]-1.3595)*k_; P2[:,2]=.0195+(P2[:,2]-.0195)*k_
 # antebraço de pele dentro da manga: o punho dobrado não mostra mais a manga vazia
 for pa,na_,ua,fa in antebraco(P2,N2,U2,F2):
   k_=len(P2); da=junta(np.zeros((len(pa),len(names))),pa,np.ones(len(pa),bool),ante,mao_,'lowerarm02','wrist',*PUNHO); P2,N2,U2,F2,D2=np.vstack([P2,pa]),np.vstack([N2,na_]),np.vstack([U2,ua]),np.vstack([F2,fa+k_]),np.vstack([D2,da]); X2=[np.vstack([x_,np.zeros((len(pa),3))]) for x_ in X2]

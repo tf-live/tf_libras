@@ -1,7 +1,10 @@
+# Só roda quando o arquivo VERSAO muda, ou à mão (Actions, Instalador, Run workflow). Cada rodada
+# leva uns 7 minutos de Windows: num projeto público é grátis, num privado sai da cota do mês.
 name: Instalador
 on:
   push:
     branches: [main]
+    paths: [VERSAO]
   workflow_dispatch:
 permissions:
   contents: write

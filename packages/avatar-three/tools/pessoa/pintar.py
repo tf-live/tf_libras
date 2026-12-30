@@ -129,18 +129,25 @@ def mapa_barba(y,z):
   d_=smooth(-.0045,.013,cima-y)*smooth(-.007,.007,y-baixo)*smooth(.020,.034,z); sob=.10*smooth(.022,.0,baixo-y)*(y<baixo)*smooth(.03,.06,z); return np.maximum(d_,sob)
 # costeleta: do cabelo da têmpora até a barba, na frente da orelha; na foto é uma faixa escura e contínua
 def mapa_costeleta(y,z):
-  frente_c=curva(y,[(1.545,.084),(1.555,.078),(1.565,.073),(1.575,.069),(1.590,.067),(1.605,.068),(1.620,.072),(1.635,.079),(1.650,.090)]); return smooth(-.001,.005,frente_c-z)*smooth(.030,.040,z)*smooth(1.541,1.560,y)*smooth(1.662,1.646,y)*(.42+.58*smooth(1.552,1.606,y))
+  frente_c=curva(y,[(1.545,.081),(1.555,.073),(1.565,.067),(1.575,.063),(1.590,.061),(1.605,.063),(1.620,.069),(1.635,.078),(1.650,.090)]); return smooth(-.001,.005,frente_c-z)*smooth(.040,.047,z)*smooth(1.541,1.560,y)*smooth(1.628,1.606,y)*(.42+.58*smooth(1.552,1.600,y))
 # a barba é aparada: embaixo do maxilar ela acaba numa borda cheia
 def mapa_borda(y,z):
   baixo=curva(z,[(.016,1.540),(.024,1.530),(.034,1.519),(.050,1.507),(.072,1.494),(.100,1.485),(.125,1.480)]); return smooth(-.004,.002,y-baixo)*smooth(.017,.005,y-baixo)*smooth(.026,.040,z)
-def mapa_tempora(y,z): return smooth(-.005,.013,y-curva(z,[(.0,1.597),(.030,1.603),(.044,1.601),(.055,1.604),(.062,1.609),(.069,1.620),(.082,1.635),(.098,1.648),(.112,1.656)]))
+def mapa_tempora(y,z):
+  d_=y-curva(z,[(.0,1.597),(.030,1.603),(.044,1.601),(.055,1.604),(.062,1.609),(.069,1.620),(.082,1.635),(.098,1.648),(.112,1.656)]); return smooth(-.005,.013,d_)*(1-.88*smooth(.008,.024,d_))   # só na linha do cabelo: para dentro valem as mechas
+# lado e nuca: na foto o cabelo aparado é um degradê cinza com mechas; aqui era um preto liso
+qf_=hit&(yy_>1.545)&(yy_<1.735)&(zz_<.098)&((np.abs(N[...,0])>.30)|(zz_<.02))&(~orelha)&(np.abs(P[...,0])+np.maximum(.02-zz_,0)>.045); yf,zf=yy_[qf_],zz_[qf_]; lf=cv2.GaussianBlur(cv2.cvtColor(out,cv2.COLOR_BGR2GRAY),(0,0),5).astype('f4')[qf_]; pf=smooth(92,60,lf)*np.where(zf<.012,smooth(1.548,1.604,yf),smooth(1.598,1.606,yf))*smooth(1.735,1.700,yf)*smooth(.098,.082,zf)*np.maximum(smooth(.30,.55,np.abs(N[...,0][qf_])),smooth(.02,.0,zf))
+campo_=np.random.default_rng(31).normal(0,1,(512,512)).astype('f4'); u_=(.53*yf-.85*zf+.10*P[...,0][qf_])/.0010; v_=(.85*yf+.53*zf)/.0085
+def mecha(k,d):
+  n_=-len(u_)%4096; a_=np.pad((u_/k+d)%512,(0,n_)).astype('f4').reshape(-1,4096); b_=np.pad((v_/k**.6+3*d)%512,(0,n_)).astype('f4').reshape(-1,4096); return cv2.remap(campo_,a_,b_,cv2.INTER_CUBIC,borderMode=cv2.BORDER_WRAP).ravel()[:len(u_)]
+fio_=np.tanh(.85*(.70*mecha(1.,7)+.38*mecha(2.6,91)+.62*mecha(.5,203))); tomf=curva(yf,[(1.598,94),(1.612,97),(1.626,87),(1.642,68),(1.660,50),(1.735,40)])*(1-.34*smooth(.048,.080,zf))*(1+.34*fio_); wf=(.90*pf)[:,None]; out[qf_]=np.clip(out[qf_]*(1-wf)+tomf[:,None]*np.array([.90,.95,1.06],'f4')*wf,0,255).astype('u1'); del campo_,u_,v_,fio_,tomf,wf,pf,lf,yf,zf,qf_
 rz=np.random.default_rng(11); lobo_=orelha|((np.abs(P[...,0])>.0695)&(yy_>1.546)&(yy_<1.574)&(zz_<.0565)&hit); longe_=cv2.dilate(lobo_.astype('u1'),np.ones((13,13),'u1'))==0; boca_=(np.abs(P[...,0])<.034)&(yy_>1.515)&(yy_<1.556)&(zz_>.09); longe_&=cv2.dilate(boca_.astype('u1'),np.ones((25,25),'u1'))==0; reg_=(wl>.02)&(yy_>1.462)&(yy_<1.668)&(zz_>.0)&longe_&hit; iy_,ix_=np.nonzero(reg_); dens_b,dens_t=mapa_barba(yy_[reg_],zz_[reg_]),mapa_tempora(yy_[reg_],zz_[reg_])*smooth(1.672,1.655,yy_[reg_])
 def vizinho(dy,dx): return P[np.clip(iy_+dy,0,T-1),np.clip(ix_+dx,0,T-1)]
 passo_=np.sqrt(np.linalg.norm(np.cross((vizinho(0,1)-vizinho(0,-1))/2,(vizinho(1,0)-vizinho(-1,0))/2),axis=1)); fino_=np.clip(np.median(passo_)/np.maximum(passo_,1e-6),.18,1)**1.25; passo_=np.minimum(passo_,np.median(passo_)*3); print('mm por ponto no lado do rosto',np.median(passo_)*1000,'barba',int((dens_b*passo_**2).sum()*1e6),'mm2, tempora',int((dens_t*passo_**2).sum()*1e6),'mm2')
 # sombra do pelo na pele: mais escura e um pouco menos corada onde a barba é cheia
 f_=out[iy_,ix_].astype('f4'); falha=np.random.default_rng(5).normal(0,1,(T//16,T//16)).astype('f4'); falha=cv2.GaussianBlur(falha,(0,0),1.6); falha=cv2.resize(falha/falha.std(),(T,T),interpolation=cv2.INTER_CUBIC)[iy_,ix_]
 dens_c,dens_j=mapa_costeleta(yy_[reg_],zz_[reg_]),mapa_borda(yy_[reg_],zz_[reg_])*np.clip(1+.2*falha,.4,1.5)
-dens_b=dens_b*np.clip(1+.28*falha,.25,1.7); ds=np.maximum(dens_b*.13*smooth(.05,.6,wl[iy_,ix_]),0); ds=np.maximum(np.maximum(ds,dens_c*(.26+.44*smooth(1.562,1.625,yy_[reg_]))),dens_j*.34*smooth(.05,.6,wl[iy_,ix_]))[:,None]; f_=f_*(1-ds)+np.array([36,38,48],'f4')*ds; out[iy_,ix_]=np.clip(f_,0,255).astype('u1')
+dens_b=dens_b*np.clip(1+.28*falha,.25,1.7); ds=np.maximum(dens_b*.09*smooth(.05,.6,wl[iy_,ix_]),0); ds=np.maximum(np.maximum(ds,dens_c*(.26+.34*smooth(1.562,1.606,yy_[reg_]))),dens_j*.34*smooth(.05,.6,wl[iy_,ix_]))[:,None]; f_=f_*(1-ds)+np.array([36,38,48],'f4')*ds; out[iy_,ix_]=np.clip(f_,0,255).astype('u1')
 def riscos(dens,quantos,comp,rumo,jeito,alfa,semente):
   r_=np.random.default_rng(semente); p_=dens*passo_**2; p_=p_/p_.sum(); k=r_.choice(len(iy_),quantos,p=p_); ok_=(ix_[k]>3)&(ix_[k]<T-4)&(iy_[k]>3)&(iy_[k]<T-4); k=k[ok_]; y0,x0=iy_[k],ix_[k]; forca_=fino_[k]*(.62+.38*np.clip(dens[k],0,1))
   Ju=(P[y0,x0+2]-P[y0,x0-2])/4; Jv=(P[y0+2,x0]-P[y0-2,x0])/4; n0=N[y0,x0]; d3=np.array(rumo)(P[y0,x0]) if callable(rumo) else np.tile(np.array(rumo,'f4'),(len(y0),1)); d3=d3+r_.normal(0,jeito,(len(y0),3)); d3-=(d3*n0).sum(1)[:,None]*n0; d3/=np.maximum(np.linalg.norm(d3,axis=1,keepdims=True),1e-6)
@@ -149,8 +156,8 @@ def riscos(dens,quantos,comp,rumo,jeito,alfa,semente):
   for i in np.nonzero(bom)[0]:
     vx,vy=du[i]*L_[i]/2,dv[i]*L_[i]/2; cg,sg_=np.cos(giro[i]),np.sin(giro[i]); q0=(x0[i],y0[i]); q1=(x0[i]+vx,y0[i]+vy); q2=(q1[0]+vx*cg-vy*sg_,q1[1]+vx*sg_+vy*cg); al=int(255*r_.uniform(*alfa)*forca_[i]); pt=np.round(np.array([q0,q1])*16).astype(int); cv2.line(camada,tuple(pt[0]),tuple(pt[1]),al,1,cv2.LINE_AA,4); pt=np.round(np.array([q1,q2])*16).astype(int); cv2.line(camada,tuple(pt[0]),tuple(pt[1]),int(al*.72),1,cv2.LINE_AA,4)
   return camada
-lad=smooth(.10,.75,wl[iy_,ix_])
-for den,n_,comp,rumo,jeito,alfa,sem,cor_ in ((dens_b*lad,3700,(.0026,.0052),(0,-.93,.22),.34,(.30,.90),21,(30,33,42)),(dens_b*lad,2100,(.0020,.0040),(0,-.90,.30),.45,(.25,.60),22,(62,74,98)),(dens_t*lad,9000,(.0045,.0090),(0,-.80,-.52),.20,(.4,1.),23,(22,24,30)),(dens_c,5600,(.0040,.0075),(0,-.97,.12),.17,(.45,1.),24,(22,24,30)),(dens_j*lad,3000,(.0030,.0052),(0,-.80,.42),.28,(.4,.95),25,(24,27,34))):
+lad=smooth(.10,.75,wl[iy_,ix_]); ralo_=1-.35*smooth(.066,.092,zz_[reg_])
+for den,n_,comp,rumo,jeito,alfa,sem,cor_ in ((dens_b*lad*ralo_,2900,(.0026,.0052),(0,-.93,.22),.34,(.28,.85),21,(34,36,43)),(dens_b*lad*ralo_,1700,(.0020,.0040),(0,-.90,.30),.45,(.22,.55),22,(104,112,128)),(dens_t*lad,900,(.0045,.0090),(0,-.80,-.52),.20,(.3,.85),23,(24,26,32)),(dens_c,3800,(.0040,.0075),(0,-.97,.12),.17,(.45,1.),24,(22,24,30)),(dens_j*lad,3000,(.0030,.0052),(0,-.80,.42),.28,(.4,.95),25,(24,27,34))):
   cm=cv2.GaussianBlur(riscos(den,n_*2,comp,rumo,jeito,alfa,sem),(0,0),.55).astype('f4')/255*1.25; cm*=(ilhas>0)&(~lobo_); m_=cm>0; o_=out[m_].astype('f4'); a_=np.minimum(cm[m_][:,None]*.92,.95); out[m_]=np.clip(o_*(1-a_)+np.array(cor_,'f4')*a_,0,255).astype('u1')
 cv2.imwrite('pele.jpg',out,[cv2.IMWRITE_JPEG_QUALITY,90]); cv2.imwrite('pele_p.jpg',cv2.resize(out,(1100,1100),interpolation=cv2.INTER_AREA))
 # ---- roupa preta
