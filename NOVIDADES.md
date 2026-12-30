@@ -19,4 +19,7 @@
 **Teste com pessoas surdas**
 - Página nova no painel, com 32 frases. As respostas ficam em `avaliacao.csv`.
 
+**O que ainda se nota**
+- O braço, nos gestos largos: o cotovelo é redondo demais e o braço engrossa quando levanta. O laudo completo está em `AGENTES.md`.
+
 A tradução continua em rascunho: nenhuma pessoa surda conferiu ainda. É apoio, não substitui intérprete.
