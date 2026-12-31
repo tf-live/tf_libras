@@ -13,7 +13,7 @@ Voz em português para Libras, ao vivo, com uma pessoa virtual realista. Roda no
 | Tradutor com contexto | `packages/gloss-rules` (`normalize`, `senses`, `agreement`, `tf-lexicon`) |
 | Pessoa: imagem | `packages/avatar-three` (`look`, `shade`, `shutter`, `shirt`) |
 | Pessoa: braço e camiseta | `packages/avatar-three` (`person`, `limbs`, `drape`, `cloth`, `sheet`) |
-| Pessoa: corpo, rosto e ritmo | `packages/avatar-three` (`body`, `flow`, `tempo`, `mouthing`, `collision`) |
+| Pessoa: corpo, rosto e ritmo | `packages/avatar-three` (`body`, `ease`, `flow`, `tempo`, `mouthing`, `collision`) |
 | Servidor, OMT e autoteste | `services/stt-server/src/autolibras_stt` (`tf.py`, `omt.py`, `navegador.py`) |
 | Painel, janela e teste com surdos | `apps/web` (`painel`, `janela`, `avaliacao`) |
 | Frases de prova | `prova` |

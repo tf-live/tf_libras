@@ -36,6 +36,7 @@ Caderno do Nemer para o TF Libras. Situação: **RASCUNHO**. Nenhuma pessoa surd
 | Vaivém repetido na gravação (três, quatro vezes) fica em duas idas e voltas | PRÁTICA, a conferir: a gravação é de dicionário, mais lenta que a conversa | |
 | As duas mãos na distância gravada, com a mão aberta ou fechada | Engenharia: a conta original media a mão fechada e juntava as mãos. Atingia uns 9 mil dos 17 mil sinais em que uma mão chega perto da outra. Consertado em 28/12/2026 | |
 | Punho fechado: os dedos dobrados se juntam e encostam na palma. A dobra da base, que dá a forma do sinal, não muda | Engenharia, a conferir: na gravação sobrava um vão entre os dedos | |
+| O cotovelo e a distância da mão até a câmera são do corpo, não do sinal: mudam quando a gravação dobra o punho mais do que gente consegue. A forma, a direção e o ponto da mão na janela não mudam. Quando a outra mão encosta no braço, como em ÁRVORE, o cotovelo também fica | HIPÓTESE: falta saber em que sinais, além desses, o antebraço faz parte do sinal | |
 | A mão de apoio desce em cerca de meio segundo quando a vez dela acaba | PRÁTICA, a conferir: na gravação o braço cai solto, a 4 metros por segundo | |
 | A palavra FALA usa o sinal FALAR | Engenharia: a gravação de FALA dura 22 segundos e travaria a fila | |
 | Números de 1 a 4 com a palma para a frente | VARIAÇÃO: em Libras, contar e numerar têm formas diferentes, e não achei fonte que diga qual é qual | |
@@ -60,6 +61,7 @@ Caderno do Nemer para o TF Libras. Situação: **RASCUNHO**. Nenhuma pessoa surd
 5. Se os sinais espelhados ficaram naturais.
 6. Se a boca ajuda, atrapalha ou distrai. Dá para desligar no painel.
 7. Se o punho fechado e os sinais de duas mãos juntas estão na forma certa.
+8. Se algum sinal perdeu o sentido porque o antebraço mudou de posição.
 
 A página **Teste com pessoas surdas**, no painel, mostra 32 frases e grava as respostas. O roteiro está em [avaliacao/protocolo.md](avaliacao/protocolo.md).
 
