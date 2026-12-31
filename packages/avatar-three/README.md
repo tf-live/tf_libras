@@ -43,7 +43,16 @@ O palco desenha 0,16 segundo atrasado e passa uma curva suave pela pose (`src/fl
 
 `src/body.ts` faz o que um corpo faz em volta do sinal: o tronco gira para o lado das mãos, a clavícula sobe com o braço, a torção se espalha pelo antebraço, e a cabeça e o olhar ficam no público. A mão volta sempre para o lugar do sinal. `src/fingers.ts` encosta na palma o dedo dobrado e junta os dedos do punho, sem mexer na dobra da base. `src/framing.ts` segura a mão dentro da janela e acima do aviso.
 
-`src/look.ts` cuida da imagem: luz de estúdio, pele na medida da foto, borda do cabelo em fios, tecido e o aviso na base da janela. `src/joints.ts` mantém o cotovelo e o punho redondos quando dobram: por fora, o contorno segue reto até a junta e só ali dá a volta; por dentro, a manga franze. A camisa é mais clara do lado da luz principal, como na foto, e estica quando o braço sobe. `src/shade.ts` põe a sombra da mão perto do rosto e do peito, os vincos da testa e a pele da pálpebra que fecha. `src/shutter.ts` borra o que anda depressa, como um obturador de 1/120 segundo. No modo leve, sem placa de vídeo, a luz é calculada por ponto da malha, só o contorno é suavizado, e sombra, vinco e borrão ficam de fora. A pessoa é feita pelos roteiros de [tools/pessoa](tools/pessoa/README.md).
+`src/look.ts` cuida da imagem: luz de estúdio, pele na medida da foto, borda do cabelo em fios, tecido e o aviso na base da janela. A camisa é mais clara do lado da luz principal, como na foto. `src/shade.ts` põe a sombra da mão perto do rosto e do peito, os vincos da testa e a pele da pálpebra que fecha. `src/shutter.ts` borra o que anda depressa, como um obturador de 1/120 segundo. No modo leve, sem placa de vídeo, a luz é calculada por ponto da malha, só o contorno é suavizado, e sombra, vinco e borrão ficam de fora. A pessoa é feita pelos roteiros de [tools/pessoa](tools/pessoa/README.md).
+
+### Braço e camiseta
+
+O braço e a camiseta do modelo do programa não são malha com ossos. `src/person.ts` lê as medidas guardadas no próprio arquivo do modelo e, a cada quadro, a placa de vídeo calcula os pontos numa imagem pequena (`src/sheet.ts`), de onde saem a cor, a sombra e o borrão. O processador fica livre para ouvir e traduzir.
+
+- **Braço** (`src/limbs.ts`): a pele foi desenhada pela anatomia em 16 dobras do cotovelo. O programa junta as duas vizinhas, gira o antebraço conforme a palma e dobra o punho.
+- **Camiseta** (`src/drape.ts`, `src/cloth.ts`, `src/shirt.ts`): o pano foi simulado antes, com o braço em 222 direções tiradas dos sinais. O programa mistura as dobras das direções vizinhas, uma metade para cada braço, e afasta a manga da pele.
+
+Como as medidas são feitas está em [tools/pessoa](tools/pessoa/README.md). Um VRM comum, sem essas medidas, é desenhado como sempre foi.
 
 ### Expressões não manuais
 

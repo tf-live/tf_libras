@@ -193,7 +193,7 @@ br=np.array([n_.startswith('upperarm') for n_ in names]); ante=np.array([n_.star
 def solta_braco(D,X):
   D=D.copy(); D[:,br]*=smooth(.11,.19,np.abs(X[:,0]))[:,None]; return D/D.sum(1,keepdims=True)
 def junta(D,X,m,g1,g2,b1,b2,centro,faixa):
-  """Troca a passagem de peso entre dois grupos de ossos por uma faixa curta em volta da junta (a mesma de joints.ts)."""
+  """Troca a passagem de peso entre dois grupos de ossos por uma faixa curta em volta da junta."""
   D=D.copy(); w_=smooth(centro-faixa,centro+faixa,np.abs(X[:,0]))
   for lado_ in('L','R'):
     q_=m&((X[:,0]>0)==(lado_=='L')); a_,b_=D[q_]*g1,D[q_]*g2; sa,sb=a_.sum(1,keepdims=True),b_.sum(1,keepdims=True)

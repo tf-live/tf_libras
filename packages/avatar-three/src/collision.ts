@@ -449,7 +449,7 @@ const HAND_RADII = {
   distal: 0.008,
   tip: 0.007,
 };
-const FOREARM_RADII = [0.035, 0.03];
+const FOREARM_RADII = [0.043, 0.034];
 const FINGERS = ["Thumb", "Index", "Middle", "Ring", "Little"];
 const TIP_RATIO = 0.8;
 

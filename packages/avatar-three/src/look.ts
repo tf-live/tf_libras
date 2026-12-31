@@ -25,22 +25,19 @@ import {
   type WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
-import {
-  ELBOW_BEND,
-  JOINT_PARS,
-  type JointUniforms,
-  SLEEVE_FOLDS,
-  SLEEVE_NORMAL,
-  WRIST_BEND,
-} from "./joints";
 import { BROW_LINES, EYE_BACK, EYELID, HAND_SHADE, type LivingShade } from "./shade";
+import { SHIRT, shirtMaterial } from "./shirt";
 import { SHUTTER_READ, Shutter } from "./shutter";
 
 /** Aparência: luz de estúdio, pele, cabelo, tecido e o acabamento da imagem. */
 
 /** Materiais do modelo do programa; em outros VRMs, os que não existirem são ignorados. */
 const SKIN = "Skin";
+/** Antebraço à mostra: a manga da camiseta para logo abaixo do cotovelo. */
+const ARMS = "Arms";
 const CLOTHES = "Clothes";
+/** Tronco vestido que não se vê: serve para medir até onde a mão pode ir. */
+const BODY = "Body";
 /** O globo dos olhos também vem da foto. */
 const EYES = "Eyes";
 /** Leva a luz da cena, numa pele virada para a câmera, a valer 1. */
@@ -51,7 +48,7 @@ const FABRIC = 0.61;
 const DEG = Math.PI / 180;
 
 /** O que a pele e o pano leem da pose de cada quadro. */
-export type ShapeUniforms = JointUniforms & LivingShade;
+export type ShapeUniforms = LivingShade;
 
 /** Direção de uma luz: para o lado (positivo é a esquerda de quem sinaliza) e para cima. */
 function lamp(
@@ -125,7 +122,13 @@ const SKIN_LEVELS = `
   float portrait = smoothstep( 0.32, 0.20, abs( vBind.x ) );
   // Na própria mão a conta não vale: ela mesma é a mão.
   float reached = portrait > 0.0 ? mix( 1.0, handShade( - vViewPosition, geometryNormal ), portrait ) : 1.0;
+  #ifdef ARM_SKIN
+    reached = clamp( vOpen, 0.0, 1.0 );
+  #endif
   vec3 litSkin = ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse ) * SKIN_LEVEL;
+  // Na foto, a luz do estúdio modela mais o músculo que a conta: o claro sobe e o escuro desce.
+  vec3 modelled = litSkin / max( material.diffuseContribution, vec3( 0.001 ) );
+  litSkin = material.diffuseContribution * mix( modelled, max( vec3( 0.10 ), 1.0 + 1.42 * ( modelled - 1.0 ) ), 1.0 - portrait );
   // O pescoço fica embaixo do queixo: a luz da cena, que vem de cima, o deixava mais escuro que na foto.
   float throat = portrait * smoothstep( 1.505, 1.470, vBind.y );
   reflectedLight.directDiffuse = mix( material.diffuseContribution, litSkin, mix( 0.90, 0.55 - 0.40 * throat, portrait ) );
@@ -171,30 +174,39 @@ const HAIR_EDGE = `
 #endif
 `;
 
+/** Os últimos milímetros da pele do braço somem aos poucos por cima da mão: a emenda não aparece. */
+const WRIST_FADE = `
+  {
+    vec2 grain = floor( vMapUv * vec2( 1400.0, 2600.0 ) );
+    float speckle = fract( sin( dot( grain, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+    if ( ( 1.0 - vMapUv.y ) / 0.019 < speckle ) discard;
+  }`;
+
 function patchSkin(material: MeshStandardMaterial, shape: ShapeUniforms): void {
   // A ponta do cabelo é meio transparente: a pele é desenhada depois da roupa e dos olhos.
   material.transparent = material.name === SKIN;
+  const arm = material.name === ARMS;
+  if (arm) material.defines = { ...material.defines, ARM_SKIN: "" };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shape);
     const lights = ShaderChunk.lights_physical_pars_fragment.replace(DIFFUSE, SKIN_DIFFUSE);
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        `#include <common>\nvarying vec3 vBind;\nuniform float lids;\n${JOINT_PARS}`,
+        `#include <common>\nvarying vec3 vBind;\nuniform float lids;\n${arm ? "varying float vOpen;\n" : ""}`,
       )
       .replace(
         "#include <begin_vertex>",
-        `#include <begin_vertex>\nvBind = position;\n${material.name === EYES ? EYE_BACK : ""}`,
-      )
-      .replace("#include <skinning_vertex>", `#include <skinning_vertex>\n${WRIST_BEND}`);
+        `#include <begin_vertex>\n${arm ? "vBind = vec3( 0.5, 1.36, 0.0 );\nvOpen = sheetOpen;" : "vBind = position;"}\n${material.name === EYES ? EYE_BACK : ""}`,
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        `#include <common>\n#define SKIN_LEVEL ${SKIN_LEVEL.toFixed(3)}\n${HAIR_PARS}${HAND_SHADE}${BROW_LINES}${material.name === SKIN ? EYELID : ""}`,
+        `#include <common>\n#define SKIN_LEVEL ${SKIN_LEVEL.toFixed(3)}\n${arm ? "varying float vOpen;\n" : ""}${HAIR_PARS}${HAND_SHADE}${BROW_LINES}${material.name === SKIN ? EYELID : ""}`,
       )
       .replace("#include <lights_physical_pars_fragment>", lights)
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>\n${SKIN_LEVELS}`)
-      .replace("#include <alphahash_fragment>", HAIR_EDGE)
+      .replace("#include <alphahash_fragment>", arm ? WRIST_FADE : HAIR_EDGE)
       .replace(
         "#include <color_fragment>",
         material.name === SKIN
@@ -206,35 +218,11 @@ function patchSkin(material: MeshStandardMaterial, shape: ShapeUniforms): void {
 }
 
 /**
- * Tecido: menos luz de todos os lados e mais luz de um lado só. É a diferença entre o alto
- * da dobra e o fundo dela que faz a malha preta parecer pano, e não uma mancha lisa.
+ * Tecido da gola: menos luz de todos os lados e mais luz de um lado só, na mesma medida da
+ * camiseta (`shirt.ts`). É o que faz a malha preta parecer pano, e não uma mancha lisa.
  */
 const CLOTH_LEVELS = `
-  // O lado de dentro da manga, no punho, fica na sombra.
-  float hollow = gl_FrontFacing ? 1.0 : mix( 1.0, 0.55, smoothstep( 0.58, 0.63, abs( vBind.x ) ) );
-  float inner = hollow * ( 1.0 - 0.45 * clamp( - fold / 0.0022, 0.0, 1.0 ) );
-  // Com o braço erguido, a frente da axila vira uma dobra funda: o peito escurece até ela.
-  vec2 pit = vec2( abs( vBind.x ) - 0.166, 0.75 * ( vBind.y - 1.322 ) ) / 0.052;
-  inner *= 1.0 - 0.78 * jointFold[ vBind.x > 0.0 ? 0 : 1 ].w * exp( - dot( pit, pit ) );
-  // Da axila saem três pregas para o peito, mais fundas quanto mais o braço sobe.
-  vec2 hem = vec2( 0.158 - abs( vBind.x ), vBind.y - 1.318 );
-  float away = length( hem );
-  if ( away < 0.12 && vBind.z > 0.0 ) {
-    float way = atan( hem.y, hem.x );
-    float pleats = 0.0;
-    for ( int i = 0; i < 3; i ++ ) {
-      float k = float( i );
-      float off = away * ( way - 0.85 + 0.62 * k - 0.13 * sin( away * 46.0 + k * 2.3 + sign( vBind.x ) ) );
-      float wide = 0.0026 + 0.022 * away;
-      pleats += exp( - off * off / ( wide * wide ) ) - 0.75 * exp( - pow( ( off - 2.1 * wide ) / wide, 2.0 ) );
-    }
-    pleats *= smoothstep( 0.012, 0.034, away ) * smoothstep( 0.12, 0.045, away ) * smoothstep( 0.0, 0.035, vBind.z );
-    inner *= 1.0 - ( 0.15 + 0.22 * jointFold[ vBind.x > 0.0 ? 0 : 1 ].w ) * pleats;
-  }
-  inner *= 1.0 - 0.72 * insideElbow( vBind );
-  // A mão perto do peito tira a luz do pano.
-  float torso = smoothstep( 0.30, 0.22, abs( vBind.x ) );
-  if ( torso > 0.0 ) inner *= mix( 1.0, handShade( - vViewPosition, geometryNormal ), torso );
+  float inner = handShade( - vViewPosition, geometryNormal );
   // A textura já traz a sombra de onde o pano encosta: ali ele também não brilha.
   float open = inner;
   #ifdef USE_MAP
@@ -249,8 +237,7 @@ const CLOTH_LEVELS = `
     sheenSpecularDirect *= open;
     sheenSpecularIndirect *= open;
   #endif
-  // Na foto o pano preto vai de 16 a 45, sem brilho de cetim e sem preto puro: o corpo e o chão
-  // devolvem luz até para a axila, que com o braço erguido virava um buraco.
+  // Na foto o pano preto vai de 16 a 45, sem brilho de cetim e sem preto puro.
   vec3 lit = 0.87 * ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse
     + reflectedLight.directSpecular + reflectedLight.indirectSpecular );
   #ifdef USE_SHEEN
@@ -263,61 +250,27 @@ const CLOTH_LEVELS = `
   float limit = 0.05 + 1.1 * strong;
   float held = peak / pow( 1.0 + pow( peak / limit, 4.0 ), 0.25 );
   float least = max( 0.028, 0.17 * strong );
-  vec3 returned = least * hollow * exp( - held / least ) * dye / strong;
+  vec3 returned = least * exp( - held / least ) * dye / strong;
   // A luz principal está perto e do lado esquerdo de quem sinaliza: na foto, a bochecha e a camisa
   // desse lado são uns 20% mais claras. Igual dos dois lados, o corpo parecia um recorte.
   float nearer = 1.0 + 0.21 * clamp( vBind.x / 0.16, -1.0, 1.0 );
   reflectedLight.indirectDiffuse = nearer * ( lit * held / max( peak, 1e-4 ) + returned );
   reflectedLight.directDiffuse = reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3( 0.0 );`;
 
-/**
- * Quando o ombro sobe, um triângulo ou outro do peito dobra sobre o vizinho e mostra o avesso:
- * aparecia um risco escuro na roupa clara. Só a boca da manga tem avesso de verdade.
- */
-const CREASED = `
-  if ( ! gl_FrontFacing && abs( vBind.x ) < 0.58 ) {
-    normal = nonPerturbedNormal = - normal;
-    #ifdef USE_NORMALMAP_TANGENTSPACE
-      tbn = - 1.0 * tbn;
-    #endif
-  }`;
-
-/** O braço que sobe puxa a malha: as dobras da cintura daquele lado se esticam e somem. */
-const WAIST_PULL = `
-  float pulled = 0.85 * mix( jointFold[ 1 ].w, jointFold[ 0 ].w, smoothstep( -0.08, 0.08, vBind.x ) )
-    * smoothstep( 1.17, 1.10, vBind.y ) * smoothstep( 0.24, 0.20, abs( vBind.x ) );
-  diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * FABRIC, pulled );`;
-
 function patchCloth(material: MeshStandardMaterial, shape: ShapeUniforms): void {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shape);
     shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        `#include <common>\nvarying vec3 vBind;\n${JOINT_PARS}${SLEEVE_FOLDS}`,
-      )
-      .replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\nvBind = position;\ntransformed += objectNormal * sleeveFold( position );",
-      )
-      .replace(
-        "#include <skinning_vertex>",
-        `#include <skinning_vertex>\n${ELBOW_BEND}${WRIST_BEND}`,
-      );
+      .replace("#include <common>", "#include <common>\nvarying vec3 vBind;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBind = position;");
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        `#include <common>\n#define FABRIC ${FABRIC.toFixed(3)}\nvarying vec3 vBind;\nuniform vec4 jointFold[ 4 ];\n${SLEEVE_FOLDS}${HAND_SHADE}`,
-      )
-      .replace("#include <map_fragment>", `#include <map_fragment>\n${WAIST_PULL}`)
-      .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>\n${CREASED}`)
-      .replace(
-        "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>\n  normal = normalize( mix( normal, nonPerturbedNormal, pulled ) );\n${SLEEVE_NORMAL}`,
+        `#include <common>\n#define FABRIC ${FABRIC.toFixed(3)}\nvarying vec3 vBind;\n${HAND_SHADE}`,
       )
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>\n${CLOTH_LEVELS}`);
   };
-  material.customProgramCacheKey = () => "tf-pano";
+  material.customProgramCacheKey = () => "tf-gola";
 }
 
 /** Dentes e língua ficam na sombra da boca, e mais ainda no fundo dela. */
@@ -342,14 +295,19 @@ function patchMouth(material: MeshStandardMaterial): void {
 }
 
 /** Volume no modo leve: quanto a luz varia em cada material (a foto do rosto já tem a dela). */
-const LIGHT_DEPTH: Readonly<Record<string, number>> = { [SKIN]: 0.22, [CLOTHES]: 0.95 };
+const LIGHT_DEPTH: Readonly<Record<string, number>> = {
+  [SKIN]: 0.22,
+  [ARMS]: 0.5,
+  [CLOTHES]: 0.95,
+  [SHIRT]: 0.95,
+};
 
 /** No modo completo o pano escuro sai mais escuro que a cor pedida, como na foto. Aqui também. */
 const DARK_CLOTH = `
   diffuseColor.rgb *= mix( 0.52, 1.0, smoothstep( 0.03, 0.2, max( diffuse.r, max( diffuse.g, diffuse.b ) ) ) );`;
 
 /** Só a cor, a textura e uma luz única por vértice, que quase não pesa no processador. */
-function flat(material: Material, joints: ShapeUniforms): Material {
+function flat(material: Material, shape: ShapeUniforms): Material {
   const from = material as MeshStandardMaterial;
   const plain = new MeshBasicMaterial({
     toneMapped: false,
@@ -363,7 +321,7 @@ function flat(material: Material, joints: ShapeUniforms): Material {
   if (MOUTH.has(from.name)) plain.color = from.color.clone().multiplyScalar(0.45);
   if (from.name === EYES) {
     plain.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, joints);
+      Object.assign(shader.uniforms, shape);
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nuniform float lids;")
         .replace("#include <begin_vertex>", `#include <begin_vertex>\n${EYE_BACK}`);
@@ -372,54 +330,77 @@ function flat(material: Material, joints: ShapeUniforms): Material {
   }
   const depth = LIGHT_DEPTH[from.name] ?? 0;
   if (depth > 0) {
-    const joint = from.name === CLOTHES ? ELBOW_BEND + WRIST_BEND : WRIST_BEND;
+    // O braço e a camiseta trazem a direção e a luz de cada ponto; o resto vem dos ossos.
+    const sheet = from.name === ARMS || from.name === SHIRT;
+    const cloth = from.name === CLOTHES || from.name === SHIRT;
     plain.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, joints);
+      Object.assign(shader.uniforms, shape);
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>\n${JOINT_PARS}`)
-        .replace("#include <skinning_vertex>", `#include <skinning_vertex>\n${joint}`)
         .replace("#include <common>", "#include <common>\nvarying float vShade;")
         .replace(
           "#include <project_vertex>",
           `#include <project_vertex>
-          #ifdef USE_SKINNING
-            float lit = 0.5 + 0.5 * dot( normalize( transformedNormal ), vec3( 0.36, 0.48, 0.80 ) );
-            vShade = 1.0 + ${depth.toFixed(2)} * ( lit * lit - 0.68 )${from.name === CLOTHES ? " + 0.21 * clamp( position.x / 0.16, -1.0, 1.0 )" : ""};
-          #else
-            vShade = 1.0;
-          #endif`,
+          {
+            vec3 facing = vec3( 0.36, 0.48, 0.80 );
+            float open = 1.0;
+            ${
+              sheet
+                ? "facing = normalize( normalMatrix * sheetFacing ); open = 0.45 + 0.55 * sheetOpen;"
+                : "#ifdef USE_SKINNING\n facing = normalize( transformedNormal );\n #endif"
+            }
+            float lit = 0.5 + 0.5 * dot( facing, vec3( 0.36, 0.48, 0.80 ) );
+            // No punho o braço tem o mesmo volume da mão, que vem da foto.
+            float depth = ${from.name === ARMS ? `mix( ${depth.toFixed(2)}, ${LIGHT_DEPTH[SKIN]?.toFixed(2)}, smoothstep( 0.78, 0.95, uv.y ) )` : depth.toFixed(2)};
+            vShade = open * ( 1.0 + depth * ( lit * lit - 0.68 )${cloth ? " + 0.21 * clamp( position.x / 0.16, -1.0, 1.0 )" : ""} );
+          }`,
         );
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying float vShade;")
         .replace(
           "#include <map_fragment>",
-          `#include <map_fragment>\n  diffuseColor.rgb *= vShade;\n${from.name === CLOTHES ? DARK_CLOTH : ""}`,
+          `#include <map_fragment>\n  diffuseColor.rgb *= vShade;\n${cloth ? DARK_CLOTH : ""}`,
         );
     };
-    plain.customProgramCacheKey = () => `tf-leve-${depth}`;
+    plain.customProgramCacheKey = () => `tf-leve-${from.name}`;
   }
   return plain;
 }
 
-/**
- * Prepara os materiais do modelo: completos ou, sem placa de vídeo, só com a cor.
- * Devolve se é a da roupa, que segue as medidas de `joints`.
- */
-export function dressMesh(mesh: Mesh, light: boolean, shape: ShapeUniforms): boolean {
-  let shirt = false;
+/** Prepara os materiais do modelo: completos ou, sem placa de vídeo, só com a cor. */
+export function dressMesh(mesh: Mesh, light: boolean, shape: ShapeUniforms): void {
+  if ((mesh.material as Material).name === BODY) mesh.visible = false;
   // Uma lista só é desenhada quando a malha tem grupos: mantém o formato original.
-  const each = (material: Material): Material => {
-    if (material.name === CLOTHES) shirt = true;
-    if (light) return flat(material, shape);
-    if (material.name === SKIN || material.name === EYES)
-      patchSkin(material as MeshStandardMaterial, shape);
-    else if (material.name === CLOTHES) patchCloth(material as MeshStandardMaterial, shape);
-    else if (MOUTH.has(material.name)) patchMouth(material as MeshStandardMaterial);
-    else if (material.alphaTest > 0) material.alphaToCoverage = true;
-    return material;
-  };
+  const each = (material: Material) => dressMaterial(material, light, shape);
   mesh.material = Array.isArray(mesh.material) ? mesh.material.map(each) : each(mesh.material);
-  return shirt;
+}
+
+function dressMaterial(material: Material, light: boolean, shape: ShapeUniforms): Material {
+  if (light) return flat(material, shape);
+  const { name } = material;
+  if (name === SKIN || name === EYES || name === ARMS) {
+    patchSkin(material as MeshStandardMaterial, shape);
+  } else if (name === CLOTHES) patchCloth(material as MeshStandardMaterial, shape);
+  else if (MOUTH.has(name)) patchMouth(material as MeshStandardMaterial);
+  else if (material.alphaTest > 0) material.alphaToCoverage = true;
+  return material;
+}
+
+/** Tecido da camiseta, completo ou leve. */
+export function dressShirt(light: boolean, shape: ShapeUniforms): Material {
+  const material = shirtMaterial(shape);
+  return light ? flat(material, shape) : material;
+}
+
+/** Tira do modelo a malha dos braços, que serve só para medir, e devolve o material da pele. */
+export function takeArms(root: Object3D): Material | undefined {
+  let skin: Material | undefined;
+  root.traverse((object) => {
+    const mesh = object as Mesh;
+    if (!mesh.isMesh || (mesh.material as Material).name !== ARMS) return;
+    skin = mesh.material as Material;
+    mesh.visible = false;
+  });
+  return skin;
 }
 
 /**
@@ -431,8 +412,9 @@ export function dyeClothes(root: Object3D, color: string): void {
     const mesh = object as Mesh;
     if (!mesh.isMesh) return;
     for (const material of ([] as Material[]).concat(mesh.material)) {
-      if (material.name !== CLOTHES) continue;
       const target = (material as MeshStandardMaterial).color;
+      if (material.name === SHIRT) target.set(color);
+      if (material.name !== CLOTHES) continue;
       // O tecido da textura é claro (0,61 da luz): compensa para sair a cor pedida.
       target.set(color);
       target.multiplyScalar(1 / FABRIC);

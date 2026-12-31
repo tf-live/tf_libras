@@ -28,8 +28,8 @@ import { applyContacts, type BoneLookup, type ContactReport, type ContactSample 
 import { Fist, fitFingers, keepFingersOut } from "./fingers";
 import { MotionFlow } from "./flow";
 import { FrameKeeper, type Framing } from "./framing";
-import { JointShape, jointUniforms } from "./joints";
-import { addStudioLights, dressMesh, dyeClothes, Finish } from "./look";
+import { addStudioLights, dressMesh, dressShirt, dyeClothes, Finish, takeArms } from "./look";
+import { Person, type PersonSource, readPerson } from "./person";
 import { HandShade, livingShade } from "./shade";
 import type { Pose } from "./sign-pack";
 import type { AvatarStage } from "./vrm-renderer";
@@ -105,9 +105,9 @@ export class ThreeVrmStage implements AvatarStage {
   #finish?: Finish;
   #vrm?: VRM;
   #body?: LivingBody;
-  #joints?: JointShape;
+  #person?: Person;
   #shade?: HandShade;
-  readonly #shape = { ...jointUniforms(), ...livingShade() };
+  readonly #shape = livingShade();
   #resize?: ResizeObserver;
   #nextBlink = 2;
   #blinkTime = -1;
@@ -203,24 +203,29 @@ export class ThreeVrmStage implements AvatarStage {
     VRMUtils.removeUnnecessaryVertices(gltf.scene);
     VRMUtils.combineSkeletons(gltf.scene);
     VRMUtils.rotateVRM0(vrm);
-    let shirt: Mesh | undefined;
     vrm.scene.traverse((obj) => {
       obj.frustumCulled = false;
       const mesh = obj as Mesh;
       if (!mesh.isMesh) return;
       mesh.receiveShadow = true;
       mesh.castShadow = true;
-      if (dressMesh(mesh, light, this.#shape)) shirt = mesh;
+      dressMesh(mesh, light, this.#shape);
     });
     this.#scene.add(vrm.scene);
     this.#vrm = vrm;
+    const data = await readPerson(gltf.parser as unknown as PersonSource);
+    const skin = takeArms(vrm.scene);
+    if (data && skin) {
+      const shirt = dressShirt(light, this.#shape);
+      this.#person = new Person(data, vrm, skin, shirt, light);
+      this.#scene.add(...this.#person.meshes);
+    }
     if (this.#options.clothes) this.setClothes(this.#options.clothes);
     vrm.scene.updateMatrixWorld(true);
     const bone = (name: string) => vrm.humanoid.getNormalizedBoneNode(name as never);
     const samples = vrmBodySamples(vrm);
     this.#volumes = fitBodyVolumes(samples, bone);
     this.#fingers = fitFingers(samples, bone);
-    if (shirt) this.#joints = new JointShape(vrm, shirt, this.#shape);
     if (!light) this.#shade = new HandShade(vrm, this.#shape);
     if (this.#options.living) this.#body = new LivingBody(vrm);
     this.#scene.add(this.#gaze);
@@ -252,7 +257,7 @@ export class ThreeVrmStage implements AvatarStage {
   /** Troca a cor da roupa (só no modelo do programa). */
   setClothes(color: string): void {
     this.#options.clothes = color;
-    if (this.#vrm) dyeClothes(this.#vrm.scene, color);
+    if (this.#vrm) dyeClothes(this.#scene, color);
   }
 
   /** Troca o aviso na base da janela; `null` tira. */
@@ -351,9 +356,9 @@ export class ThreeVrmStage implements AvatarStage {
     this.#look(dt, frame.expressions);
     vrm.update(dt);
     this.#body?.spreadTwist();
-    if (this.#joints || this.#shade) {
+    if (this.#person || this.#shade) {
       vrm.scene.updateMatrixWorld(true);
-      this.#joints?.update();
+      this.#person?.update(renderer, dt);
       this.#camera.updateMatrixWorld();
       this.#shade?.update(this.#camera);
       const face = vrm.expressionManager;
@@ -481,7 +486,8 @@ export class ThreeVrmStage implements AvatarStage {
     this.#renderer?.dispose();
     this.#vrm = undefined;
     this.#body = undefined;
-    this.#joints = undefined;
+    this.#person?.dispose();
+    this.#person = undefined;
     this.#shade = undefined;
     this.#finish = undefined;
     this.#renderer = undefined;

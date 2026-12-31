@@ -73,7 +73,7 @@ void main() {
   // Quanto o ponto anda na imagem (0 a 1) com o obturador aberto, e a que distância está.
   vMotion = vec3( ( gl_Position.xy / gl_Position.w - then.xy / then.w ) * 0.5 * shutter, gl_Position.w );
 }`;
-const MOTION_FRAGMENT = `
+export const MOTION_FRAGMENT = `
 varying vec3 vMotion;
 void main() { gl_FragColor = vec4( vMotion, 1.0 ); }`;
 
@@ -178,6 +178,8 @@ export class Shutter {
   readonly #material: ShaderMaterial;
   readonly #before = new Map<Skeleton, DataTexture>();
   readonly #ready = new WeakSet<Mesh>();
+  /** Malhas calculadas na placa: cada uma traz o próprio programa de velocidade. */
+  readonly #sheets = new Scene();
   readonly #screen = new Scene();
   readonly #quad: Mesh;
   readonly #largest: ShaderMaterial;
@@ -256,8 +258,15 @@ export class Shutter {
     const targets = this.#targets;
     if (!targets) return false;
     let known = false;
+    const own: Mesh[] = [];
     scene.traverse((object) => {
       const mesh = object as SkinnedMesh;
+      const motion = mesh.userData.motion as ShaderMaterial | undefined;
+      if (motion) {
+        own.push(mesh);
+        if (!this.#ready.has(mesh)) this.#follow(mesh, motion);
+        return;
+      }
       if (!mesh.isSkinnedMesh) return;
       if (this.#before.has(mesh.skeleton)) known = true;
       if (this.#ready.has(mesh)) return;
@@ -282,15 +291,30 @@ export class Shutter {
       const shadows = shadowMap.autoUpdate;
       shadowMap.autoUpdate = false;
       scene.overrideMaterial = this.#material;
+      for (const mesh of own) mesh.visible = false;
       renderer.setRenderTarget(targets.motion);
       renderer.render(scene, camera);
       scene.overrideMaterial = null;
+      for (const mesh of own) mesh.visible = true;
+      renderer.autoClear = false;
+      renderer.render(this.#sheets, camera);
+      renderer.autoClear = true;
       shadowMap.autoUpdate = shadows;
       this.#pass(this.#largest, targets.motion.texture, targets.largest);
       this.#pass(this.#around, targets.largest.texture, targets.around);
       renderer.setRenderTarget(null);
     }
     return moving;
+  }
+
+  #follow(mesh: Mesh, motion: ShaderMaterial): void {
+    this.#ready.add(mesh);
+    const { shutter } = this.#material.uniforms;
+    if (shutter) motion.uniforms.shutter = shutter;
+    const twin = new Mesh(mesh.geometry, motion);
+    twin.frustumCulled = false;
+    twin.matrixAutoUpdate = false;
+    this.#sheets.add(twin);
   }
 
   #pass(material: ShaderMaterial, from: Texture, to: WebGLRenderTarget): void {

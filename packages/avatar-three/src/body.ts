@@ -1,7 +1,7 @@
 import type { VRM } from "@pixiv/three-vrm";
 import { Euler, Matrix4, type Object3D, Quaternion, Vector3 } from "three";
 import { type BodyVolume, resolveCollisions } from "./collision";
-import { type BoneLookup, type HandSide, solveArm } from "./contacts";
+import { type BoneLookup, type HandSide, rotateWorld, solveArm } from "./contacts";
 import { Follower } from "./follower";
 import type { Pose } from "./sign-pack";
 
@@ -90,10 +90,25 @@ const SETTLE_SPREAD = 3.2;
 const REST_NEAR = 0.05;
 const REST_FAR = 0.16;
 
-/** Parte da torção que fica em cada osso: a palma vira ao longo do antebraço, não no punho. */
+/**
+ * Parte da torção que fica em cada osso: a palma vira ao longo do antebraço, não no punho. Junto
+ * do cotovelo a pele fica com a dobradiça da junta, que só abre e fecha.
+ */
 const UPPER_TWIST = 0.35;
-const FOREARM_TWIST = 0.2;
-const FOREARM_MIDDLE_TWIST = 0.68;
+const FOREARM_TWIST = 0.05;
+const FOREARM_MIDDLE_TWIST = 0.6;
+/** Com o braço quase reto não dá para ver a dobradiça: vale a do quadro anterior (seno da dobra). */
+const HINGE_LOST = 0.1;
+const HINGE_CLEAR = 0.35;
+
+/**
+ * Do ombro ao punho, no modelo do programa (m). Os sinais foram acertados num braço mais curto que o
+ * de gente (24,7 cm até o cotovelo e 25,3 dali ao punho). No braço de verdade, de 27,2 e 25,8 cm, a
+ * mão vai para o mesmo lugar e quem muda é o cotovelo.
+ */
+const ARM_LENGTH = 0.53;
+const SIGNED_UPPER = 0.2475 / 0.272;
+const SIGNED_FORE = 0.2533 / 0.258;
 
 /** Torção de `q` em volta de `axis` (rad, entre -π e π). */
 export function twistAngle(q: Quaternion, axis: Vector3): number {
@@ -161,6 +176,8 @@ interface TwistChain {
   /** Osso, rotação de repouso no mundo do pai e rotação local de repouso. */
   bones: Array<{ node: Object3D; parent: Quaternion; rest: Quaternion }>;
   previous: number;
+  /** Giro da dobradiça do cotovelo em volta do antebraço, no quadro anterior (rad). */
+  hinge: number;
 }
 
 export class LivingBody {
@@ -199,7 +216,7 @@ export class LivingBody {
       return p && q ? p.distanceTo(q) : 0;
     };
     const arm = length("leftUpperArm", "leftLowerArm") + length("leftLowerArm", "leftHand");
-    this.#scale = arm > 0.2 ? arm / 0.501 : 1;
+    this.#scale = arm > 0.2 ? arm / ARM_LENGTH : 1;
     for (const side of SIDES) {
       const upper = this.#chain(`${side}UpperArm`, `${side}LowerArm`);
       if (upper) this.#upper.set(side, upper);
@@ -231,7 +248,7 @@ export class LivingBody {
       .normalize();
     const bones = [rest(a), rest(middle)];
     if (last) bones.push(rest(b));
-    return { axis, bones, previous: 0 };
+    return { axis, bones, previous: 0, hinge: 0 };
   }
 
   /**
@@ -287,12 +304,25 @@ export class LivingBody {
       if (node) this.#save(node);
     }
     root.updateMatrixWorld(true);
+    for (const side of SIDES) this.#asSigned(side);
     this.#posture();
     this.#trunk(dt);
     for (const side of SIDES) this.#shoulder(side, dt);
     root.updateMatrixWorld(true);
     this.#waiting(dt);
     root.updateMatrixWorld(true);
+  }
+
+  /** Leva a mão para onde o sinal a pôs, no tamanho de braço em que ele foi acertado. */
+  #asSigned(side: HandSide): void {
+    const at = (part: string) => this.#bone(side + part)?.getWorldPosition(new Vector3());
+    const [shoulder, elbow, wrist] = [at("UpperArm"), at("LowerArm"), at("Hand")];
+    if (!shoulder || !elbow || !wrist) return;
+    const target = shoulder
+      .clone()
+      .addScaledVector(elbow.clone().sub(shoulder), SIGNED_UPPER)
+      .addScaledVector(wrist.sub(elbow), SIGNED_FORE);
+    solveArm(this.#bone, side, target);
   }
 
   /** Quanto cada mão está longe do descanso (0 parada, 1 sinalizando). */
@@ -491,13 +521,34 @@ export class LivingBody {
       if (!fore || !lower || !hand) continue;
       const elbow = twistAngle(lower.quaternion, fore.axis);
       const wrist = twistAngle(hand.quaternion, fore.axis);
-      const total = this.#continuous(fore, elbow + wrist);
       const swing = lower.quaternion.clone().multiply(turnBy(fore.axis, -elbow));
       const bend = turnBy(fore.axis, -wrist).multiply(hand.quaternion);
-      this.#write(fore, 0, swing.multiply(turnBy(fore.axis, total * FOREARM_TWIST)));
+      const hinge = this.#hinge(fore, swing);
+      const total = this.#continuous(fore, elbow + wrist - hinge);
+      this.#write(fore, 0, swing.multiply(turnBy(fore.axis, hinge + total * FOREARM_TWIST)));
       this.#write(fore, 1, turnBy(fore.axis, total * (FOREARM_MIDDLE_TWIST - FOREARM_TWIST)));
       this.#write(fore, 2, turnBy(fore.axis, total * (1 - FOREARM_MIDDLE_TWIST)).multiply(bend));
     }
+  }
+
+  /**
+   * Para onde está virada a dobradiça do cotovelo, em volta do antebraço (rad). Os sinais do
+   * pacote dobram o braço em qualquer eixo; o de gente dobra num só, e o osso da ponta, a manga e
+   * a pele junto dela seguem esse eixo.
+   */
+  #hinge(chain: TwistChain, swing: Quaternion): number {
+    const fore = chain.axis.clone().applyQuaternion(swing);
+    const axis = chain.axis.clone().cross(fore);
+    const clear = smooth(HINGE_LOST, HINGE_CLEAR, axis.length());
+    if (clear <= 0) return chain.hinge;
+    axis.normalize();
+    // Na pose T o antebraço dobra para a frente.
+    const base = chain.axis.clone().cross(Z);
+    const angle = Math.atan2(base.clone().cross(axis).dot(chain.axis), base.dot(axis));
+    let change = angle - chain.hinge;
+    change -= 2 * Math.PI * Math.round(change / (2 * Math.PI));
+    chain.hinge += change * clear;
+    return chain.hinge;
   }
 
   /** Evita que a torção pule uma volta inteira perto de 180 graus. */
@@ -573,6 +624,16 @@ const REST_CURL: Record<HandSide, Array<[number, number, number]>> = {
   ],
 };
 
+/** Gira o cotovelo em volta da linha do ombro ao punho até ele apontar para `toward`. */
+function swivel(upper: Object3D, lower: Object3D, hand: Object3D, toward: Vector3): void {
+  const shoulder = upper.getWorldPosition(new Vector3());
+  const line = hand.getWorldPosition(new Vector3()).sub(shoulder).normalize();
+  const across = (v: Vector3) => v.addScaledVector(line, -v.dot(line)).normalize();
+  const now = across(lower.getWorldPosition(new Vector3()).sub(shoulder));
+  const wanted = across(toward.clone());
+  rotateWorld(upper, new Quaternion().setFromUnitVectors(now, wanted));
+}
+
 /** Põe as mãos uma sobre a outra na altura da cintura, por fora da roupa. */
 function foldHands(
   bone: BoneLookup,
@@ -595,8 +656,8 @@ function foldHands(
     const hand = bone(`${side}Hand`);
     if (!upper || !lower || !hand) return false;
     const out = new Vector3(sign, 0, 0);
-    const down = new Vector3(sign * 0.2, -1, -0.06).normalize();
-    const forward = new Vector3(-sign * 0.62, 0.1, 0.78).normalize();
+    const down = new Vector3(sign * 0.24, -0.96, -0.16).normalize();
+    const forward = new Vector3(-sign * 0.67, -0.24, 0.7).normalize();
     const upperWorld = new Quaternion().setFromUnitVectors(out, down);
     setWorld(upper, upperWorld);
     setWorld(lower, new Quaternion().setFromUnitVectors(down, forward).multiply(upperWorld));
@@ -620,17 +681,20 @@ function foldHands(
       bone,
       side,
       new Vector3(
-        base.x + sign * (front ? 0.088 : 0.074) * scale,
-        base.y + (front ? 0.152 : 0.14) * scale,
-        base.z + (front ? 0.222 : 0.172) * scale,
+        base.x + sign * (front ? 0.068 : 0.062) * scale,
+        base.y + (front ? 0.07 : 0.054) * scale,
+        base.z + (front ? 0.262 : 0.232) * scale,
       ),
     );
+    // O cotovelo fica junto do corpo, um pouco para trás; o antebraço desce até a mão e o punho
+    // quase não dobra, como em quem espera de pé.
+    swivel(upper, lower, hand, new Vector3(sign * 0.23, -0.97, -0.15));
     setWorld(
       hand,
       handRotation(
         side,
-        new Vector3(-sign * 0.93, front ? -0.3 : -0.24, front ? 0.05 : 0.16),
-        new Vector3(0, front ? 0.42 : 0.3, 1),
+        new Vector3(-sign * 0.86, front ? -0.4 : -0.36, front ? 0.3 : 0.34),
+        new Vector3(sign * 0.25, front ? 0.36 : 0.26, 1),
       ),
     );
   }

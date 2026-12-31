@@ -3,7 +3,8 @@
 Faz `assets/pessoa.vrm` e `assets/pessoa-leve.vrm` a partir de `assets/autolibras.vrm` (corpo MakeHuman, CC0) e de duas fotos criadas por IA: `foto.png`, o retrato de uma pessoa inventada, e `maos.jpg`, o dorso e a palma. Com uma pessoa de verdade, só com autorização por escrito.
 
 ```bash
-./refaz.sh            # uns 2 minutos; precisa de Python com numpy, scipy e opencv
+./refaz.sh pasta             # uns 2 minutos; precisa de Python com numpy, scipy e opencv
+./camiseta/refaz.sh pasta    # braço de gente e camiseta de pano: uns 20 minutos
 ```
 
 | Roteiro | O que faz |
@@ -19,6 +20,35 @@ Faz `assets/pessoa.vrm` e `assets/pessoa-leve.vrm` a partir de `assets/autolibra
 | `compara.py` | Mede olho, boca e tom de pele contra a foto, e põe as duas lado a lado |
 | `marcos.mjs` | Só para foto nova: acha os traços do rosto (`@mediapipe/face_mesh`) |
 
+## Braço e camiseta
+
+O braço e a camiseta não são malha com ossos. O programa calcula os pontos deles a cada quadro, na placa de vídeo, com as medidas guardadas dentro do próprio modelo (`extras.tfPessoa`, lido em `src/person.ts`).
+
+| Roteiro, em `camiseta/` | O que faz |
+|---|---|
+| `proporcao.py` | Braço, antebraço, cabeça e pescoço no tamanho da tabela de medidas de homens adultos (ANSUR II) |
+| `anatomia.py` | O braço desenhado pela anatomia: raio em cada altura, músculos, tendões, ponta do cotovelo, vinco da dobra e giro da palma. `python3 anatomia.py` mostra as medidas |
+| `pele2.py`, `base_mao.py` | A pele: poros e pelos da foto das mãos, veias, sol do lado de fora, e o punho no mesmo tom da mão |
+| `vestir2.py` | Corta a mão no punho, guarda a pele do braço, e deixa da roupa antiga só a gola |
+| `molde2.py` | O molde da camiseta de manga curta |
+| `simula2.py`, `pano.c` | A física do pano: estica, dobra, encosta no corpo e assenta |
+| `treino.py` | Simula a camiseta com o braço em 222 direções tiradas dos sinais (`grade.npz`) |
+| `aprende.py`, `junta.py` | Resume tudo em 48 dobras e guarda no modelo |
+| `confere_pano.py` | Compara a camiseta do programa com a física inteira, em poses sorteadas dos sinais |
+
+A pasta `mh/`, usada em `corpo_mh.py`, vem do [MakeHuman](https://github.com/makehumancommunity/makehuman) (CC0): `base.obj`, `default.mhskel`, `default_weights.mhw` e os três alvos de corpo masculino.
+
+| Medida, em cm | Antes | Agora | Homens adultos, de 5% a 95% |
+|---|---|---|---|
+| Ombro ao cotovelo dobrado | 32,8 | 35,3 | 33,4 a 39,4 |
+| Volta do antebraço dobrado | 23,6 | 28,6 | 27,5 a 34,8 |
+| Volta do bíceps dobrado | não media | 31,2 | 30,3 a 41,8 |
+| Volta do punho | 15,9 | 16,6 | 16,2 a 19,1 |
+| Volta do pescoço | 34,2 | 38,0 | 36,0 a 44,3 |
+| Largura da cabeça | 14,9 | 15,8 | 14,6 a 16,3 |
+
+Fonte das medidas: [ANSUR II, 4.082 homens](https://apps.dtic.mil/sti/pdfs/ADA611869.pdf).
+
 Para outra pessoa: foto de frente, com a mesma luz dos dois lados, fundo liso, 870 × 1380. Rode `marcos.mjs`, refaça os pontos marcados à mão (raiz das orelhas e pescoço em `pessoa.py`, altura da gola em `camiseta.py`) e depois `refaz.sh`.
 
 ## O que já se aprendeu
@@ -27,7 +57,13 @@ Para outra pessoa: foto de frente, com a mesma luz dos dois lados, fundo liso, 8
 - **A luz da cena não pode somar com a luz da foto.** A pele do rosto segue a foto e a luz da cena só puxa um pouco (`src/look.ts`).
 - **O olho também sai da foto**, com a sombra dos cílios e o reflexo. Olho desenhado, com o branco liso, é o que mais denuncia.
 - **O pescoço idem.** A camiseta da foto sai e a pele continua por baixo.
-- **Junta dobrada não pode achatar.** Misturar dois ossos numa faixa larga deixava o cotovelo parecendo cano cortado. A faixa é curta, e o programa arredonda a dobra (`src/joints.ts`, com as mesmas medidas de `corpo.py`).
+- **Braço não se faz misturando dois ossos.** Com qualquer mistura o cotovelo vira cano ou bola. A pele é desenhada pela anatomia em 16 dobras, e o programa junta as duas vizinhas.
+- **Roupa larga não esconde braço ruim, piora.** A manga comprida e solta deixava o braço sem músculo nem osso. À mostra e medido, ele passou a parecer de gente.
+- **Compare com foto de homem na mesma pose.** O braço "torto" era o punho dobrado 50 graus no descanso, que ninguém faz. Só apareceu ao lado de fotos de verdade.
+- **No vinco do cotovelo, cada pele segue a própria carne.** A do braço passa por baixo da do antebraço, e o vinco é onde as duas se cruzam. Costurar as duas dava serrilha.
+- **Dobrado, a carne da frente sai da junta.** Sem isso ela furava as costas do cotovelo e fazia dois calombos.
+- **Pano se simula antes, não ao vivo.** Dois lados iguais em 222 direções bastam: cada metade da camiseta segue o próprio braço, com 2 a 4 mm de diferença da física inteira.
+- **O avesso do pano só existe na boca da manga, na gola e na barra.** Em outro lugar é uma dobra que passou para a frente da outra: desenhado como avesso, vira mancha preta.
 - **Pelo não estica.** A sobrancelha anda inteira; quem estica é a pele de cima e de baixo.
 - **O lado do rosto não sai da foto de frente.** De raspão, a barba virava uma faixa borrada: a pele ali é limpa e a barba é riscada fio a fio.
 - **Meça o corpo em centímetros.** O punho da base tinha 4 cm de largura, medida de criança, e a manga justa mostrou. Homem adulto tem uns 6 por 4 (`PULSO`, em `camiseta.py`).
