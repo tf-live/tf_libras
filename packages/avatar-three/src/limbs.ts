@@ -130,8 +130,13 @@ export class Limb {
   }
 }
 
-/** Debaixo da manga a pele encolhe, para nunca furar o pano (m). */
+/**
+ * Debaixo da manga a pele encolhe para nunca furar o pano: uns milímetros junto da boca, onde ainda se
+ * vê o braço entrando, e até quase o osso lá dentro. Com o braço cruzado no peito o ombro avança, a
+ * manga fica justa e aparecia pele no meio do pano preto (m; `left` é a parte da grossura que sobra).
+ */
 const TUCK = 0.004;
+const DEEP = { from: 0.035, to: 0.09, left: 0.05 };
 
 /**
  * Onde a boca da manga fica no braço (m desde o ombro), em volta dele: a distância média e duas
@@ -174,6 +179,7 @@ void main() {
     // Quanto este ponto está para dentro da manga.
     float hidden = bend.w + dot( hemWaves[ arm ], waves ) - line.x;
     float slim = 1.0 - ${TUCK.toFixed(4)} * smoothstep( 0.006, 0.035, hidden ) / max( length( p.yz ), 0.01 );
+    slim *= mix( 1.0, ${DEEP.left.toFixed(2)}, smoothstep( ${DEEP.from.toFixed(3)}, ${DEEP.to.toFixed(3)}, hidden ) );
     open *= mix( 1.0, 0.35, smoothstep( 0.0, 0.020, hidden ) ) * mix( 1.0, 0.86, smoothstep( - 0.022, 0.0, hidden ) );
     point = limbAt[ 3 * arm ] + limbAxes[ 2 * arm ] * vec3( line.x + p.x, p.yz * slim );
   } else {

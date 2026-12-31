@@ -536,6 +536,20 @@ export function measurePenetration(
   return result;
 }
 
+/** Do ponto mais próximo da mão até o corpo (m): perto de zero, ela está encostada. */
+export function handGap(bone: BoneLookup, side: HandSide, volumes: readonly BodyVolume[]): number {
+  const frames = new VolumeFrames(bone);
+  let gap = Number.POSITIVE_INFINITY;
+  for (const { part, position, radius } of armPoints(bone, side)) {
+    if (part !== "hand") continue;
+    for (const volume of volumes) {
+      if (volume.kind !== "sliced") continue;
+      gap = Math.min(gap, (frames.probe(volume, position)?.distance ?? gap + radius) - radius);
+    }
+  }
+  return gap;
+}
+
 export interface CollisionOptions {
   /**
    * Largura da rampa suave em volta da superfície (m): o empurrão começa um pouco antes

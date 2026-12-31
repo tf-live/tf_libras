@@ -24,7 +24,13 @@ import {
   resolveCollisions,
   SteadyHands,
 } from "./collision";
-import { applyContacts, type BoneLookup, type ContactReport, type ContactSample } from "./contacts";
+import {
+  applyContacts,
+  type BoneLookup,
+  type ContactOptions,
+  type ContactReport,
+  type ContactSample,
+} from "./contacts";
 import { Fist, fitFingers, keepFingersOut } from "./fingers";
 import { MotionFlow } from "./flow";
 import { FrameKeeper, type Framing } from "./framing";
@@ -343,8 +349,10 @@ export class ThreeVrmStage implements AvatarStage {
       () => {
         keepFingersOut(bone, this.#fingers);
         this.#fist.apply(bone, this.#fingers, dt);
-        this.#body?.apply(dt);
+        const eye = this.#camera.position;
+        const moved = this.#body?.apply(dt, { contacts: frame.contacts, eye, ahead: pose });
         if (this.#framing) this.#keeper.apply(bone, this.#framing, dt);
+        return moved;
       },
       { hands: this.#steady, dt },
     );
@@ -504,15 +512,19 @@ export function poseSkeleton(
   pose: Pose,
   contacts: readonly ContactSample[],
   volumes: readonly BodyVolume[],
-  /** Ajustes no corpo antes de acertar as mãos (tronco, ombros, postura). */
-  adjust?: () => void,
+  /**
+   * Ajustes no corpo antes de acertar as mãos (tronco, ombros, postura). Pode devolver quanto cada
+   * mão saiu do lugar do sinal.
+   */
+  adjust?: () => ContactOptions["moved"] | undefined,
   /** Deixa a correção das colisões contínua de um quadro para o outro. */
   steady?: { hands: SteadyHands; dt: number },
 ): { contacts?: ContactReport; collisions?: CollisionReport } {
   for (const [name, q] of pose) bone(name)?.quaternion.copy(q);
-  adjust?.();
+  const moved = adjust?.();
   steady?.hands.touches.next(steady.dt);
   const report = applyContacts(bone, root, contacts, {
+    moved,
     ease: steady && ((side, shift, reach) => steady.hands.touch(side, shift, reach, steady.dt)),
     letGo: steady && ((contact, missing) => steady.hands.touches.step(contact, missing)),
   });

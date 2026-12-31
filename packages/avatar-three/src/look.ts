@@ -1,7 +1,9 @@
 import {
+  BackSide,
   CanvasTexture,
   Color,
   DirectionalLight,
+  DoubleSide,
   FramebufferTexture,
   HalfFloatType,
   HemisphereLight,
@@ -33,7 +35,7 @@ import { SHUTTER_READ, Shutter } from "./shutter";
 
 /** Materiais do modelo do programa; em outros VRMs, os que não existirem são ignorados. */
 const SKIN = "Skin";
-/** Antebraço à mostra: a manga da camiseta para logo abaixo do cotovelo. */
+/** Braço à mostra, da manga da camiseta até a mão. */
 const ARMS = "Arms";
 const CLOTHES = "Clothes";
 /** Tronco vestido que não se vê: serve para medir até onde a mão pode ir. */
@@ -211,7 +213,9 @@ function patchSkin(material: MeshStandardMaterial, shape: ShapeUniforms): void {
         "#include <color_fragment>",
         material.name === SKIN
           ? "#include <color_fragment>\n  diffuseColor.rgb = eyelid( diffuseColor.rgb, vBind );"
-          : "#include <color_fragment>",
+          : arm
+            ? "#include <color_fragment>\n  if ( ! gl_FrontFacing ) diffuseColor.rgb *= 0.8;"
+            : "#include <color_fragment>",
       );
   };
   material.customProgramCacheKey = () => `tf-pele-${material.name}`;
@@ -375,6 +379,12 @@ export function dressMesh(mesh: Mesh, light: boolean, shape: ShapeUniforms): voi
 }
 
 function dressMaterial(material: Material, light: boolean, shape: ShapeUniforms): Material {
+  if (material.name === ARMS && !light) {
+    // Com o punho muito dobrado abre uma fresta na emenda com a mão: por ela se vê o lado de dentro
+    // da pele, que parece um vinco. Sem ele aparecia o fundo, em pontinhos claros.
+    material.side = DoubleSide;
+    material.shadowSide = BackSide;
+  }
   if (light) return flat(material, shape);
   const { name } = material;
   if (name === SKIN || name === EYES || name === ARMS) {

@@ -41,6 +41,8 @@ export interface ContactOptions {
   ease?: (side: HandSide, shift: Vector3, reach: number) => Vector3;
   /** Recebe o que falta para um toque chegar ao alvo, e devolve o que vale neste quadro. */
   letGo?: (contact: ContactSample, missing: Vector3) => Vector3;
+  /** Quanto cada mão já saiu do lugar do sinal (m): o alvo no corpo anda junto. */
+  moved?: Partial<Record<HandSide, Vector3>>;
 }
 
 export const DEFAULT_CONTACT_OPTIONS: ContactOptions = { pull: { free: 0.06, most: 0.1 } };
@@ -220,10 +222,22 @@ export function solveArm(bone: BoneLookup, side: HandSide, target: Vector3): boo
   return true;
 }
 
+/** Gira o cotovelo em volta da linha do ombro ao punho até ele apontar para `toward`. */
+export function swivel(upper: Object3D, lower: Object3D, hand: Object3D, toward: Vector3): void {
+  const shoulder = upper.getWorldPosition(new Vector3());
+  const line = hand.getWorldPosition(new Vector3()).sub(shoulder).normalize();
+  const across = (v: Vector3) => v.addScaledVector(line, -v.dot(line)).normalize();
+  const now = across(lower.getWorldPosition(new Vector3()).sub(shoulder));
+  const wanted = across(toward.clone());
+  rotateWorld(upper, new Quaternion().setFromUnitVectors(now, wanted));
+}
+
 /** Em quanto tempo um toque que passou deixa de contar (s). */
 const FORGET = 0.6;
 /** Quando a mão volta a tocar, quanto da diferença ela recupera em 1/60 s. */
 const REGRIP = 0.18;
+/** ... e em quanto tempo ela volta a acompanhar o toque de perto (s). */
+const FIRM_AGAIN = 0.25;
 
 /**
  * Ao soltar, a mão vai embora com a correção que tinha no toque, e ela some aos poucos. Puxada
@@ -232,7 +246,7 @@ const REGRIP = 0.18;
 export class LettingGo {
   readonly #touches = new Map<
     string,
-    { missing: Vector3; weight: number; peak: number; seen: number }
+    { missing: Vector3; weight: number; peak: number; seen: number; follow: number }
   >();
   #frame = 0;
   #dt = 1 / 60;
@@ -253,15 +267,18 @@ export class LettingGo {
       weight: 0,
       peak: 0,
       seen: 0,
+      follow: 1,
     };
     this.#touches.set(kind, touch);
     touch.seen = this.#frame;
     touch.peak = Math.max(weight, touch.peak * Math.exp(-this.#dt / FORGET));
     // Com o toque inteiro vale a distância de agora; quanto mais solto, mais vale a guardada.
     const firm = (weight / Math.max(touch.peak, 1e-6)) ** 8;
-    const follow = weight >= touch.weight ? Math.max(firm, REGRIP) : firm;
+    const wanted = weight >= touch.weight ? Math.max(firm, REGRIP) : firm;
+    // Segurar de novo é aos poucos: de um quadro para o outro, a mão pulava 3 cm até o toque.
+    touch.follow = Math.min(wanted, touch.follow + this.#dt / FIRM_AGAIN);
     touch.weight = weight;
-    return touch.missing.lerp(missing, 1 - (1 - follow) ** (60 * this.#dt)).clone();
+    return touch.missing.lerp(missing, 1 - (1 - touch.follow) ** (60 * this.#dt)).clone();
   }
 }
 
@@ -276,7 +293,7 @@ export function applyContacts(
   contacts: readonly ContactSample[],
   options: Partial<ContactOptions> = {},
 ): ContactReport {
-  const { pull, ease, letGo } = { ...DEFAULT_CONTACT_OPTIONS, ...options };
+  const { pull, ease, letGo, moved } = { ...DEFAULT_CONTACT_OPTIONS, ...options };
   const report: ContactReport = { shift: { left: 0, right: 0 }, residuals: [] };
   if (contacts.length === 0 && !ease) return report;
   root.updateMatrixWorld(true);
@@ -284,6 +301,11 @@ export function applyContacts(
   const mutual = new Set(
     SIDES.filter((side) => contacts.some((c) => c.side === side && c.anchor === "hand")),
   );
+  const aim = (frame: AnchorFrame, contact: ContactSample) => {
+    const shift = contact.anchor === "hand" ? undefined : moved?.[contact.side];
+    const target = targetOf(frame, contact);
+    return shift ? target.add(shift) : target;
+  };
   const shifts = new Map<HandSide, Vector3>();
   const measured: Array<{ contact: ContactSample; target: Vector3; frame: AnchorFrame }> = [];
   for (const side of SIDES) {
@@ -295,7 +317,7 @@ export function applyContacts(
       const frame = anchorFrame(bone, contact);
       const point = handPoint(bone, side, contact.point);
       if (!frame || !point) continue;
-      const target = targetOf(frame, contact);
+      const target = aim(frame, contact);
       const missing = target.clone().sub(point);
       const delta = letGo ? letGo(contact, missing) : missing;
       if (contact.anchor === "hand" && mutual.size === 2) delta.multiplyScalar(0.5);
@@ -326,7 +348,7 @@ export function applyContacts(
   root.updateMatrixWorld(true);
   measured.forEach(({ contact, frame }, i) => {
     // O alvo da outra mão também andou: recalcula com a pose final.
-    const target = targetOf(anchorFrame(bone, contact) ?? frame, contact);
+    const target = aim(anchorFrame(bone, contact) ?? frame, contact);
     const point = handPoint(bone, contact.side, contact.point);
     report.residuals.push({
       contact,

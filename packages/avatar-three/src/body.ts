@@ -1,7 +1,8 @@
 import type { VRM } from "@pixiv/three-vrm";
 import { Euler, Matrix4, type Object3D, Quaternion, Vector3 } from "three";
-import { type BodyVolume, resolveCollisions } from "./collision";
-import { type BoneLookup, type HandSide, rotateWorld, solveArm } from "./contacts";
+import { type BodyVolume, handGap, resolveCollisions } from "./collision";
+import { type BoneLookup, type ContactSample, type HandSide, solveArm, swivel } from "./contacts";
+import { EasyArms } from "./ease";
 import { Follower } from "./follower";
 import type { Pose } from "./sign-pack";
 
@@ -180,6 +181,14 @@ interface TwistChain {
   hinge: number;
 }
 
+export interface BodyOptions {
+  contacts?: readonly ContactSample[];
+  /** Onde está a câmera. */
+  eye?: Vector3;
+  /** A pose que vai ser desenhada daqui a um instante. */
+  ahead?: Pose;
+}
+
 export class LivingBody {
   readonly #vrm: VRM;
   readonly #bone: BoneLookup;
@@ -194,6 +203,8 @@ export class LivingBody {
   readonly #lift = { left: new Follower(CLAVICLE_RATE), right: new Follower(CLAVICLE_RATE) };
   readonly #reach = { left: new Follower(CLAVICLE_RATE), right: new Follower(CLAVICLE_RATE) };
   readonly #loose = { left: new LooseHand(), right: new LooseHand() };
+  readonly #easy = new EasyArms();
+  #volumes: readonly BodyVolume[] = [];
   readonly #upper = new Map<HandSide, TwistChain>();
   readonly #fore = new Map<HandSide, TwistChain>();
   /** Correções de postura do pescoço e da cabeça (aplicadas antes da rotação do sinal). */
@@ -257,6 +268,7 @@ export class LivingBody {
    * entre uma frase e outra.
    */
   prepare(rest: Pose, volumes: readonly BodyVolume[]): Pose {
+    this.#volumes = volumes;
     const correct = (name: string, angle: number, out: Quaternion) => {
       const original = rest.get(name) ?? IDENTITY;
       out.setFromAxisAngle(X, angle).multiply(original.clone().invert());
@@ -289,8 +301,11 @@ export class LivingBody {
     if (!this.#saved.has(node)) this.#saved.set(node, node.quaternion.clone());
   }
 
-  /** Soma a camada à pose que já está nos ossos, antes dos contatos e das colisões. */
-  apply(dt: number): void {
+  /**
+   * Soma a camada à pose que já está nos ossos, antes dos contatos e das colisões. Devolve quanto
+   * cada mão veio na direção da câmera para o braço ficar à vontade.
+   */
+  apply(dt: number, options: BodyOptions = {}): Partial<Record<HandSide, Vector3>> {
     const root = this.#vrm.scene;
     this.#time += dt;
     for (const side of SIDES) {
@@ -307,10 +322,45 @@ export class LivingBody {
     for (const side of SIDES) this.#asSigned(side);
     this.#posture();
     this.#trunk(dt);
+    // O cotovelo antes da clavícula: ela sobe com o braço que ficou, e não com o do sinal.
+    this.#planArms(options);
+    const moved = this.#easy.apply(this.#bone, dt, this.#scale, options.eye);
     for (const side of SIDES) this.#shoulder(side, dt);
     root.updateMatrixWorld(true);
     this.#waiting(dt);
     root.updateMatrixWorld(true);
+    return moved;
+  }
+
+  /** Escolhe o cotovelo olhando a pose que vem daqui a um instante, e devolve os braços à de agora. */
+  #planArms({ ahead, contacts, eye }: BodyOptions): void {
+    const now = new Map<Object3D, Quaternion>();
+    for (const side of ahead ? SIDES : []) {
+      for (const part of ["Shoulder", "UpperArm", "LowerArm", "Hand"]) {
+        const node = this.#bone(side + part);
+        const next = ahead?.get(side + part);
+        if (!node || !next) continue;
+        now.set(node, node.quaternion.clone());
+        node.quaternion.copy(next);
+      }
+    }
+    const root = this.#vrm.scene;
+    if (now.size) {
+      root.updateMatrixWorld(true);
+      for (const side of SIDES) this.#asSigned(side);
+    }
+    this.#easy.plan(this.#bone, {
+      scale: this.#scale,
+      busy: { left: this.#busy("left"), right: this.#busy("right") },
+      gap: {
+        left: handGap(this.#bone, "left", this.#volumes),
+        right: handGap(this.#bone, "right", this.#volumes),
+      },
+      contacts,
+      eye,
+    });
+    for (const [node, q] of now) node.quaternion.copy(q);
+    if (now.size) root.updateMatrixWorld(true);
   }
 
   /** Leva a mão para onde o sinal a pôs, no tamanho de braço em que ele foi acertado. */
@@ -624,16 +674,6 @@ const REST_CURL: Record<HandSide, Array<[number, number, number]>> = {
   ],
 };
 
-/** Gira o cotovelo em volta da linha do ombro ao punho até ele apontar para `toward`. */
-function swivel(upper: Object3D, lower: Object3D, hand: Object3D, toward: Vector3): void {
-  const shoulder = upper.getWorldPosition(new Vector3());
-  const line = hand.getWorldPosition(new Vector3()).sub(shoulder).normalize();
-  const across = (v: Vector3) => v.addScaledVector(line, -v.dot(line)).normalize();
-  const now = across(lower.getWorldPosition(new Vector3()).sub(shoulder));
-  const wanted = across(toward.clone());
-  rotateWorld(upper, new Quaternion().setFromUnitVectors(now, wanted));
-}
-
 /** Põe as mãos uma sobre a outra na altura da cintura, por fora da roupa. */
 function foldHands(
   bone: BoneLookup,
@@ -661,6 +701,9 @@ function foldHands(
     const upperWorld = new Quaternion().setFromUnitVectors(out, down);
     setWorld(upper, upperWorld);
     setWorld(lower, new Quaternion().setFromUnitVectors(down, forward).multiply(upperWorld));
+    // A mão de trás fica atrás do punho da outra, com folga: uma dentro da outra, a correção das
+    // colisões empurrava a de trás para fora a cada respiração, e ela passeava 5 cm pela barriga.
+    const front = side === "right";
     // Os dedos primeiro: as colisões medem a mão já com a forma dela.
     const curls = REST_CURL[side];
     ["Index", "Middle", "Ring", "Little"].forEach((finger, i) => {
@@ -676,14 +719,13 @@ function foldHands(
     );
     bone(`${side}ThumbProximal`)?.quaternion.setFromEuler(new Euler(0, sign * 8 * DEG, 0));
     bone(`${side}ThumbDistal`)?.quaternion.setFromEuler(new Euler(0, sign * 10 * DEG, 0));
-    const front = side === "right";
     solveArm(
       bone,
       side,
       new Vector3(
-        base.x + sign * (front ? 0.068 : 0.062) * scale,
-        base.y + (front ? 0.07 : 0.054) * scale,
-        base.z + (front ? 0.262 : 0.232) * scale,
+        base.x + sign * (front ? 0.068 : 0.107) * scale,
+        base.y + (front ? 0.1 : 0.084) * scale,
+        base.z + (front ? 0.262 : 0.207) * scale,
       ),
     );
     // O cotovelo fica junto do corpo, um pouco para trás; o antebraço desce até a mão e o punho
@@ -693,7 +735,7 @@ function foldHands(
       hand,
       handRotation(
         side,
-        new Vector3(-sign * 0.86, front ? -0.4 : -0.36, front ? 0.3 : 0.34),
+        new Vector3(-sign * 0.86, front ? -0.4 : -0.36, front ? 0.3 : 0.22),
         new Vector3(sign * 0.25, front ? 0.36 : 0.26, 1),
       ),
     );

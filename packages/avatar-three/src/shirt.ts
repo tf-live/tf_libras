@@ -104,9 +104,13 @@ float crumple( vec3 p ) {
 /** Nome do material da camiseta. */
 export const SHIRT = "Shirt";
 
+/** Preta, a mesma cor de fábrica do painel: sem escolha nenhuma ela não sai branca. */
+const BLACK = "#2b2a2c";
+
 export function shirtMaterial(shape: LivingShade): MeshPhysicalMaterial {
   const material = new MeshPhysicalMaterial({
     name: SHIRT,
+    color: BLACK,
     roughness: 0.95,
     metalness: 0,
     sheen: 1,

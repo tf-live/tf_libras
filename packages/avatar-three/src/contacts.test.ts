@@ -231,6 +231,26 @@ describe("soltar o toque", () => {
     expect(most).toBeLessThan(0.07);
   });
 
+  it("ao segurar de novo, volta aos poucos para o toque", () => {
+    const touch = new LettingGo();
+    const at = (weight: number, x: number) => {
+      touch.next(1 / 60);
+      return touch.step(contact(weight), new Vector3(x, 0, 0)).x;
+    };
+    at(1, 0.05);
+    // Vai soltando, a mão já está noutro lugar, e o toque recomeça de leve.
+    let last = 0;
+    for (let i = 1; i <= 40; i++) last = at(0.4 - 0.005 * i, -0.02);
+    let step = 0;
+    for (let i = 1; i <= 30; i++) {
+      const now = at(Math.min(1, 0.2 + 0.05 * i), -0.02);
+      step = Math.max(step, Math.abs(now - last));
+      last = now;
+    }
+    expect(last).toBeCloseTo(-0.02, 3);
+    expect(step).toBeLessThan(0.016);
+  });
+
   it("um toque novo no mesmo lugar começa do zero", () => {
     const touch = new LettingGo();
     touch.next(1 / 60);
