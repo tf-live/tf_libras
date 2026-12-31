@@ -24,6 +24,7 @@ Caderno do Nemer para o TF Libras. Situação: **RASCUNHO**. Nenhuma pessoa surd
 | O olhar fica em quem assiste, passeia pela plateia e às vezes acompanha a mão. Na pergunta e na negação ele não sai de quem assiste | HIPÓTESE | |
 | Quanto cada expressão pesa no rosto | HIPÓTESE | |
 | Notícia ruim (CANCELAR, MORRER, ACIDENTE): cantos da boca para baixo. As sobrancelhas ficam para a gramática | HIPÓTESE | |
+| Pergunta e negação começam com a boca reta. A pessoa da foto tem um meio sorriso, e ele ficava até a metade da frase | Engenharia: não acrescenta marca, só tira o sorriso | |
 | No fim da frase, a expressão se desfaz em quase meio segundo | HIPÓTESE | |
 
 ## Mão e ritmo

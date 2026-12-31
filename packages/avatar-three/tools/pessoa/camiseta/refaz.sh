@@ -28,4 +28,5 @@ python3 treino.py simula 0 2 & # a camiseta em cada direção do braço
 python3 treino.py simula 1 2
 wait
 modelos="$aqui/../../../assets"
-python3 junta.py refaz "$TF_OBRA/novo.vrm" "$modelos/pessoa.vrm" "$TF_OBRA/novo-leve.vrm" "$modelos/pessoa-leve.vrm"
+python3 junta.py refaz "$TF_OBRA/novo.vrm" "$TF_OBRA/vestida.vrm" "$TF_OBRA/novo-leve.vrm" "$TF_OBRA/vestida-leve.vrm"
+python3 "$aqui/../lado.py" "$TF_OBRA/vestida.vrm" "$modelos/pessoa.vrm" "$TF_OBRA/vestida-leve.vrm" "$modelos/pessoa-leve.vrm"

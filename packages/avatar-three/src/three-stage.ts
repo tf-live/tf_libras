@@ -112,6 +112,7 @@ export class ThreeVrmStage implements AvatarStage {
   #vrm?: VRM;
   #body?: LivingBody;
   #person?: Person;
+  #restSmile = 0;
   #shade?: HandShade;
   readonly #shape = livingShade();
   #resize?: ResizeObserver;
@@ -172,6 +173,10 @@ export class ThreeVrmStage implements AvatarStage {
     this.#options.collisions = enabled;
   }
 
+  get restSmile(): number {
+    return this.#restSmile;
+  }
+
   get expressionNames(): readonly string[] {
     return Object.keys(this.#vrm?.expressionManager?.expressionMap ?? {});
   }
@@ -219,7 +224,9 @@ export class ThreeVrmStage implements AvatarStage {
     });
     this.#scene.add(vrm.scene);
     this.#vrm = vrm;
-    const data = await readPerson(gltf.parser as unknown as PersonSource);
+    const source = gltf.parser as unknown as PersonSource;
+    this.#restSmile = source.json.extras?.tfPessoa?.smile ?? 0;
+    const data = await readPerson(source);
     const skin = takeArms(vrm.scene);
     if (data && skin) {
       const shirt = dressShirt(light, this.#shape);
@@ -398,8 +405,9 @@ export class ThreeVrmStage implements AvatarStage {
     if (this.#options.living) {
       const t = this.#time;
       // Discreto de propósito: sobrancelha e boca marcadas são gramática, não enfeite.
+      const straight = Math.min(1, 3 * (expressions.get("mouthFrown") ?? 0));
       const life: Array<[string, number]> = [
-        ["mouthSmile", 0.05 + 0.05 * drift(t, 0.31, 0.77, 0.13)],
+        ["mouthSmile", (0.05 + 0.05 * drift(t, 0.31, 0.77, 0.13)) * (1 - straight)],
         ["mouthPress", 0.07 * Math.max(0, drift(t, 0.43, 0.91, 0.21) - 0.3)],
         ["browUp", 0.07 * Math.max(0, drift(t, 0.53, 1.07, 0.17))],
       ];

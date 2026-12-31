@@ -27,6 +27,8 @@ export interface AvatarStage {
   load(): Promise<void>;
   /** Expressões que o modelo tem (nomes VRM). */
   readonly expressionNames: readonly string[];
+  /** Meio sorriso que o rosto tem parado, no peso que o desfaz (opcional). */
+  readonly restSmile?: number;
   /** Aplica pose, contatos (IK) e expressões e desenha um quadro. */
   render(
     pose: Pose,
@@ -284,16 +286,21 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
     this.#stopLoop = this.#stage.start((dt) => this.#tick(dt));
   }
 
+  #plan(gloss: string): Timeline {
+    const straightMouth = this.#stage.restSmile ?? 0;
+    return planGloss(gloss, this.pack, { straightMouth, ...this.#timelineOptions });
+  }
+
   async play(gloss: string): Promise<void> {
     await this.load();
     const id = ++this.#playId;
     this.#finish();
-    const draft = planGloss(gloss, this.pack, this.#timelineOptions);
+    const draft = this.#plan(gloss);
     if (draft.segments.length === 0) return;
     const clips = await this.#loadClips(draft);
     if (id !== this.#playId) return;
     // Com os clipes na mão, refaz o plano no ritmo de conversa de cada sinal.
-    const timeline = planGloss(gloss, this.pack, this.#timelineOptions);
+    const timeline = this.#plan(gloss);
     this.emit("plan", timeline);
     await new Promise<void>((resolve) => {
       this.#active = {
@@ -309,7 +316,7 @@ export class VrmRenderer extends Emitter<VrmRendererEvents> implements AvatarRen
   /** Baixa antes os sinais de uma frase que ainda está na fila. */
   prefetch(gloss: string): void {
     if (!this.pack.loaded) return;
-    void this.#loadClips(planGloss(gloss, this.pack, this.#timelineOptions));
+    void this.#loadClips(this.#plan(gloss));
   }
 
   async #loadClips(timeline: Timeline): Promise<Map<string, SignClip>> {

@@ -189,6 +189,20 @@ describe("buildTimeline", () => {
     ]);
   });
 
+  it("desfaz o meio sorriso da pessoa na pergunta e na negação, desde o começo da frase", () => {
+    const straight = (gloss: string, straightMouth = 0.3) =>
+      planGloss(gloss, catalog, { straightMouth }).expressions.filter(
+        (e) => e.name === "mouthDown" && e.weight === 0.3,
+      );
+    const [question] = straight("EU CASA [INTERROGAÇÃO]");
+    expect(question?.start).toBe(0);
+    expect(straight("QUAL NOME [INTERROGAÇÃO]")).toHaveLength(1);
+    expect(straight("EU NÃO_GOSTAR CASA [PONTO]")[0]?.start).toBe(0);
+    expect(straight("EU CASA [PONTO]")).toHaveLength(0);
+    expect(straight("OBRIGADO CASA [INTERROGAÇÃO]")).toHaveLength(0);
+    expect(straight("EU CASA [INTERROGAÇÃO]", 0)).toHaveLength(0);
+  });
+
   it("nega com o rosto o verbo inteiro, e não só o NÃO", () => {
     const before = planGloss("NÃO CASA [PONTO]", catalog);
     const mouth = before.expressions.find((e) => e.name === "mouthDown");

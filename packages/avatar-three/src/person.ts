@@ -41,6 +41,8 @@ interface StoredPerson {
   arrays: Record<string, StoredArray>;
   limbs: Omit<LimbData, "shapes" | "lines">;
   drape: Pick<DrapeData, "points" | "folds" | "arm" | "reach" | "hem">;
+  /** Meio sorriso da foto, no peso de `mouthFrown` que o desfaz. */
+  smile?: number;
 }
 
 /** Parte do leitor de glTF que interessa aqui. */

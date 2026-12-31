@@ -158,6 +158,8 @@ export interface TimelineOptions {
   edgeSeconds: number;
   /** A boca forma a palavra de cada sinal, sem voz. */
   mouthing: boolean;
+  /** Quanto baixar os cantos da boca para desfazer o meio sorriso que a pessoa tem parada. */
+  straightMouth: number;
 }
 
 export const DEFAULT_TIMELINE_OPTIONS: TimelineOptions = {
@@ -178,6 +180,7 @@ export const DEFAULT_TIMELINE_OPTIONS: TimelineOptions = {
   quickStroke: 0,
   edgeSeconds: 0,
   mouthing: false,
+  straightMouth: 0,
 };
 
 /** Ajustes para fala ao vivo. */
@@ -526,6 +529,11 @@ export function buildTimeline(
     }
     const mood = moodOf(sentence);
     if (mood) expressions.push({ name: mood, start, end, weight: MOOD_WEIGHT[mood] });
+    // Pergunta e negação começam com a boca reta, e não só no sinal que nega.
+    const serious = sentence.type === "question" || sentence.type === "whQuestion";
+    if (!mood && o.straightMouth > 0 && (serious || sentence.signs.some((sign) => sign.negated))) {
+      expressions.push({ name: "mouthDown", start, end, weight: o.straightMouth });
+    }
   });
   // Negação e intensidade valem para o sinal (ou as letras/partes) do token.
   const tokens = [...new Set(segments.map((seg) => seg.unit.token))];

@@ -65,6 +65,9 @@ const TRUNK_RATE = 4;
 const HIPS_SWAY = 0.0035;
 const HIPS_SHIFT = 0.006;
 const HIPS_COUNTER = 0.13;
+/** Com o braço esticado para um lado, o quadril vai para o outro: 1 cm quando a mão passa 30 cm da folga. */
+const HIPS_REACH = 0.034;
+const REACH_FREE = 0.24;
 const HIPS_RATE = 1.7;
 /** De quanto em quanto tempo o peso troca de pé (s). */
 const SHIFT_EVERY = 5;
@@ -196,6 +199,7 @@ export class LivingBody {
   readonly #yaw = new Follower(TRUNK_RATE);
   readonly #roll = new Follower(TRUNK_RATE);
   readonly #weight = new Follower(HIPS_RATE);
+  readonly #balance = new Follower(TRUNK_RATE);
   /** Pé que leva o peso agora (-1 a 1), quando troca e onde fica o quadril em pé. */
   #foot = 0;
   #nextFoot = 0;
@@ -465,6 +469,7 @@ export class LivingBody {
     let sum = 0;
     let weight = 0;
     let lean = 0;
+    let reach = 0;
     for (const side of SIDES) {
       const wrist = this.#bone(`${side}Hand`)?.getWorldPosition(new Vector3());
       const shoulder = this.#bone(`${side}UpperArm`)?.getWorldPosition(new Vector3());
@@ -475,13 +480,15 @@ export class LivingBody {
       weight += active;
       const high = smooth(-0.25, 0.25, (wrist.y - shoulder.y) / this.#scale);
       lean += (side === "right" ? -1 : 1) * active * high;
+      const away = Math.max(0, Math.abs(wrist.x) / this.#scale - REACH_FREE);
+      reach += active * Math.sign(wrist.x) * away;
     }
     const side = weight > 0 ? sum / Math.max(1, weight) / this.#scale : 0;
     const yaw =
       this.#yaw.step(clamp(side * TRUNK_YAW, TRUNK_YAW_MAX), dt) +
       0.7 * DEG * drift(t, 0.41, 0.93, 0.23);
     const roll = this.#roll.step(lean * TRUNK_ROLL, dt) + 0.5 * DEG * drift(t, 0.33, 0.71, 0.19);
-    this.#stand(roll, dt);
+    this.#stand(roll, this.#balance.step(reach, dt), dt);
     const turn = (name: string, x: number, y: number, z: number) => {
       this.#bone(name)?.quaternion.multiply(
         new Quaternion().setFromEuler(new Euler(x, y, z, "YXZ")),
@@ -502,7 +509,7 @@ export class LivingBody {
   }
 
   /** O quadril anda pouco, mas anda: parado, o corpo parecia fincado numa base. */
-  #stand(roll: number, dt: number): void {
+  #stand(roll: number, reach: number, dt: number): void {
     const hips = this.#bone("hips");
     if (!hips || !this.#hips) return;
     this.#nextFoot -= dt;
@@ -514,7 +521,8 @@ export class LivingBody {
     const side =
       HIPS_SHIFT * this.#weight.step(this.#foot, dt) +
       HIPS_SWAY * drift(t, 0.47, 1.03, 0.29) +
-      HIPS_COUNTER * roll;
+      HIPS_COUNTER * roll -
+      HIPS_REACH * reach;
     const up = -0.0012 * Math.abs(this.#weight.value) + 0.0008 * drift(t, 0.59, 1.21, 0.31);
     hips.position.copy(this.#hips).add(new Vector3(side, up, 0).multiplyScalar(this.#scale));
   }

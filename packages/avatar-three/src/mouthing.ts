@@ -25,11 +25,11 @@ interface Phone {
 }
 
 const VOWELS: Readonly<Record<string, [MouthShape, number]>> = {
-  A: ["aa", 0.4],
-  E: ["ee", 0.6],
-  I: ["ih", 0.6],
-  O: ["oh", 0.85],
-  U: ["ou", 0.75],
+  A: ["aa", 0.52],
+  E: ["ee", 0.78],
+  I: ["ih", 0.78],
+  O: ["oh", 1],
+  U: ["ou", 0.95],
 };
 const DIGITS = ["ZERO", "UM", "DOIS", "TRÊS", "QUATRO", "CINCO", "SEIS", "SETE", "OITO", "NOVE"];
 

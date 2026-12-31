@@ -4,7 +4,7 @@ Faz `assets/pessoa.vrm` e `assets/pessoa-leve.vrm` a partir de `assets/autolibra
 
 ```bash
 ./refaz.sh pasta             # uns 2 minutos; precisa de Python com numpy, scipy e opencv
-./camiseta/refaz.sh pasta    # braço de gente e camiseta de pano: uns 20 minutos
+./camiseta/refaz.sh pasta    # braço de gente, camiseta de pano e lado do rosto: uns 20 minutos
 ```
 
 | Roteiro | O que faz |
@@ -17,6 +17,7 @@ Faz `assets/pessoa.vrm` e `assets/pessoa-leve.vrm` a partir de `assets/autolibra
 | `camiseta.py` | Malha preta de gola careca, punho e antebraço dentro da manga |
 | `gola.py` | Ajusta a manga e a lateral ao corpo |
 | `sobrancelha.py` | Sobrancelha que sobe inteira e pálpebra que fecha lisa |
+| `lado.py` | Por último, na pessoa já vestida: maxilar e orelha na largura da foto, orelha com a pele da foto e costeleta encostada no contorno do rosto |
 | `compara.py` | Mede olho, boca e tom de pele contra a foto, e põe as duas lado a lado |
 | `marcos.mjs` | Só para foto nova: acha os traços do rosto (`@mediapipe/face_mesh`) |
 
@@ -71,6 +72,7 @@ Para outra pessoa: foto de frente, com a mesma luz dos dois lados, fundo liso, 8
 - **O lado do rosto não sai da foto de frente.** De raspão, a barba virava uma faixa borrada: a pele ali é limpa e a barba é riscada fio a fio.
 - **Meça o corpo em centímetros.** O punho da base tinha 4 cm de largura, medida de criança, e a manga justa mostrou. Homem adulto tem uns 6 por 4 (`PULSO`, em `camiseta.py`).
 - **Olhe a mão de lado.** De frente ela estava certa; de lado era uma prancha com quina. A base afina até o punho, que tem uns dois terços da largura da palma, e o lado do mindinho é redondo.
+- **Na foto de frente, o que passa do contorno do rosto é orelha.** A costeleta tinha sido pintada um centímetro para trás, em cima dela: de frente virava um borrão escuro, como um brinco preto. Ela mora na faixa que se vê de raspão, bem no contorno.
 - **A lateral da cabeça se confere girando.** Costeleta, borda da barba, lóbulo e volume do cabelo somem na foto de frente e aparecem quando a cabeça vira.
 - **O punho da manga usa os pesos da pele de baixo.** Com pesos próprios, a boca da manga abria ou a pele furava o pano.
 - **Pano preto também tem medida.** Na foto ele vai de 16 a 45 (de 255), sem brilho de cetim e sem preto puro (`CLOTH_LEVELS`, em `src/look.ts`).
