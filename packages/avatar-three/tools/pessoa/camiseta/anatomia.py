@@ -57,11 +57,14 @@ def tabela(T,M,x,al,extra=None,peso=0.,compr=27.):
 DX=.2;NA=180
 XB=np.arange(-5.,30.5+1e-9,DX);XA=np.arange(-3.2,29.+1e-9,DX);AL=np.arange(NA)/NA*2*np.pi
 smooth=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((np.asarray(x,float)-a)/(b-a),0,1))
+LADO_B,LADO_A=(24.0,27.2,28.5,30.5),(-3.2,-1.3,0,3.0);LADO=(.12,.32,.52)   # quanto a lateral estreita da junta até a ponta
 def grades(teta):
     """Tabelas de raio do braço e do antebraço para uma dobra (graus)."""
     t=float(smooth(15,115,teta)); d=float(smooth(35,115,teta)); B_,A_=BR.copy(),AN.copy()
     # dobrado, a carne da frente sai da junta: ali só fica a rolha do osso, senão ela fura as costas do cotovelo
     B_[:,2]*=1-d*np.interp(BR[:,0],[24.5,27.2,28.5,30.5],[0,.27,.46,.62]); A_[:,2]*=1-d*np.interp(AN[:,0],[-3.2,-1.3,0,2.4],[.58,.46,.27,0])
+    # de frente, com o antebraço em pé, a ponta é o olécrano: 4 cm de largura a 1 cm dele, e só na altura dos epicôndilos chega a 8
+    for k in (1,3): B_[:,k]*=1-d*np.interp(BR[:,0],LADO_B,(0,*LADO)); A_[:,k]*=1-d*np.interp(AN[:,0],LADO_A,(*LADO[::-1],0))
     return tabela(B_,MB,XB,AL,MF,t),tabela(A_,AB,XA,AL,[(4.8,3.4,14,22,26,.16)],t)
 @nb.njit(fastmath=True,inline='always')
 def lof(R,x0,q0,q1,q2):
@@ -81,10 +84,11 @@ def cap(p0,p1,p2,a,b,ra,rb):
     return np.sqrt((p0-a[0]-t*d0)**2+(p1-a[1]-t*d1)**2+(p2-a[2]-t*d2)**2)-(ra+(rb-ra)*t)
 # ossos que aparecem na pele
 OL_A=np.array([-1.72,-.25,-1.60]);OL_B=np.array([10.5,-.62,-1.50])           # olécrano e crista da ulna (antebraço)
-EL_A=np.array([26.6,2.55,-.35]);EL_B=np.array([25.0,2.35,-.2])               # epicôndilo lateral (braço)
-EM_A=np.array([26.4,-2.80,-.75]);EM_B=np.array([24.8,-2.35,-.5])             # epicôndilo medial (braço)
+EL_A=np.array([26.6,2.12,-.35]);EL_B=np.array([25.0,2.10,-.2])               # epicôndilo lateral (braço)
+EM_A=np.array([26.4,-2.38,-.75]);EM_B=np.array([24.8,-2.15,-.5])             # epicôndilo medial (braço)
 BQ=np.array([[21.0,2.45,.9],[24.6,2.50,1.85]]);BQA=np.array([[2.6,2.75,1.80],[7.5,2.9,1.2]])   # braquiorradial: nasce no úmero e desce para o rádio
 FX=np.array([[26.2,-2.55,.35]]);FXA=np.array([[3.6,-2.75,1.15],[8.5,-2.6,1.0]])                 # flexores: nascem no epicôndilo medial
+PELE=(1.0,.9,1.4)
 TR_A=np.array([22.5,-.1,-1.85])
 @nb.njit(fastmath=True,inline='always')
 def TR_B(ct,st):
@@ -101,7 +105,10 @@ def campo(p0,p1,p2,ct,st,RB,RA_,OL_A,OL_B,EL_A,EL_B,EM_A,EM_B,BQ,BQA,FX,FXA,kj,l
     if w<1: d=w*d+(1-w)*(b if lado<0 else a)
     dob=st if ct>0 else 1.                                         # quanto o olécrano já saiu
     o=smn(cap(a0,a1*.72,a2,OL_A,OL_B,1.10,.74),cap(p0,p1*.62,p2,TR_A,TR_B(ct,st),1.05,1.02),.6); d=smn(d,o,.95+.75*dob)
-    d=smn(d,cap(p0,p1,p2,EL_A,EL_B,1.25,1.1),.7); d=smn(d,cap(p0,p1,p2,EM_A,EM_B,1.12,1.0),.7)
+    d=smn(d,cap(p0,p1,p2,EL_A,EL_B,1.02,1.0),1.3); d=smn(d,cap(p0,p1,p2,EM_A,EM_B,.92,.9),1.3)
+    # a pele esticada entre o olécrano e cada epicôndilo: sem ela a ponta ficava com três caroços, feito osso à mostra
+    z=np.empty(3); z[0]=LU+OL_A[0]*ct-OL_A[2]*st;z[1]=OL_A[1];z[2]=OL_A[0]*st+OL_A[2]*ct; g=.45+.55*dob
+    d=smn(d,cap(p0,p1,p2,EL_A,z,PELE[0]*g,PELE[1]*g),PELE[2]); d=smn(d,cap(p0,p1,p2,EM_A,z,PELE[0]*g,PELE[1]*g),PELE[2])
     # músculos que atravessam a junta: do ponto no úmero ao ponto no antebraço, em linha reta
     q=np.empty(3);r=np.empty(3)
     q[0]=LU+BQA[0,0]*ct-BQA[0,2]*st;q[1]=BQA[0,1];q[2]=BQA[0,0]*st+BQA[0,2]*ct; r[0]=LU+BQA[1,0]*ct-BQA[1,2]*st;r[1]=BQA[1,1];r[2]=BQA[1,0]*st+BQA[1,2]*ct

@@ -60,6 +60,7 @@ Para outra pessoa: foto de frente, com a mesma luz dos dois lados, fundo liso, 8
 - **Braço não se faz misturando dois ossos.** Com qualquer mistura o cotovelo vira cano ou bola. A pele é desenhada pela anatomia em 16 dobras, e o programa junta as duas vizinhas.
 - **Roupa larga não esconde braço ruim, piora.** A manga comprida e solta deixava o braço sem músculo nem osso. À mostra e medido, ele passou a parecer de gente.
 - **Compare com foto de homem na mesma pose.** O braço "torto" era o punho dobrado 50 graus no descanso, que ninguém faz. Só apareceu ao lado de fotos de verdade.
+- **A ponta do cotovelo é um osso só.** De frente, com o antebraço em pé, ela tinha 6,2 cm de largura a 1 cm do fim e parecia uma clava. O olécrano tem uns 4, e só na altura dos epicôndilos chega a 8 (`LADO` e `PELE`, em `anatomia.py`).
 - **Pele boa em pose ruim continua parecendo torta.** Com o braço já desenhado pela anatomia, os sinais ainda dobravam o punho a 80 graus. Meça as juntas no movimento, contra o limite de gente, e não só na pose parada.
 - **Olhe uma folha de sinais sorteados.** As 8 frases do exame estavam limpas, e num sorteio de 96 sinais a pele do ombro furava a manga quando o braço cruzava o peito.
 - **No vinco do cotovelo, cada pele segue a própria carne.** A do braço passa por baixo da do antebraço, e o vinco é onde as duas se cruzam. Costurar as duas dava serrilha.
